@@ -59,6 +59,42 @@ completed=$(curl -fsS --noproxy '*' -X POST "http://localhost:4000/v1/workspaces
 grep -q '"status":"ready"' <<<"$completed" || fail "upload not ready: $completed"
 echo "    ok asset $asset_id ready"
 
+echo "==> generation: project -> pipeline -> SSE"
+upload_ready() { # kind -> asset id of a ready 2 s clip
+  local kind=$1 clip id url
+  clip=$(mktemp)
+  docker compose exec -T render ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=2 \
+    -c:v libx264 -pix_fmt yuv420p -movflags frag_keyframe+empty_moov -f mp4 pipe:1 >"$clip"
+  local created
+  created=$(curl -fsS --noproxy '*' -X POST "http://localhost:4000/v1/workspaces/$wid/uploads" \
+    -H 'content-type: application/json' \
+    -d "{\"kind\":\"$kind\",\"filename\":\"clip.mp4\",\"bytes\":$(wc -c <"$clip"),\"mime\":\"video/mp4\",\"attestation\":true}")
+  id=$(node -pe 'JSON.parse(require("fs").readFileSync(0)).assetId' <<<"$created")
+  url=$(node -pe 'JSON.parse(require("fs").readFileSync(0)).uploadUrl' <<<"$created")
+  curl -fsS --noproxy '*' -X PUT --data-binary "@$clip" "$url" >/dev/null
+  curl -fsS --noproxy '*' -X POST "http://localhost:4000/v1/workspaces/$wid/assets/$id/complete" >/dev/null
+  rm -f "$clip"
+  echo "$id"
+}
+ref_id=$(upload_ready reference) || fail "reference upload"
+project=$(curl -fsS --noproxy '*' -X POST "http://localhost:4000/v1/workspaces/$wid/projects" \
+  -H 'content-type: application/json' \
+  -d "{\"referenceAssetId\":\"$ref_id\",\"sourceAssetId\":\"$asset_id\"}") || fail "create project"
+project_id=$(node -pe 'JSON.parse(require("fs").readFileSync(0)).id' <<<"$project")
+generation=$(curl -fsS --noproxy '*' -X POST "http://localhost:4000/v1/workspaces/$wid/projects/$project_id/generations" \
+  -H 'content-type: application/json' -d '{}') || fail "create generation"
+generation_id=$(node -pe 'JSON.parse(require("fs").readFileSync(0)).id' <<<"$generation")
+# The stream ends by itself after the terminal event.
+stream=$(curl -sS --noproxy '*' -N --max-time 90 "http://localhost:4000/v1/workspaces/$wid/generations/$generation_id/events") \
+  || fail "SSE stream did not end"
+for step in queued sampling_frames transcribing writing_plan encoding; do
+  grep -q "\"step\":\"$step\"" <<<"$stream" || fail "SSE stream missed step $step"
+done
+grep -q '^event: completed' <<<"$stream" || fail "SSE stream did not end with completed: $stream"
+status=$(curl -fsS --noproxy '*' "http://localhost:4000/v1/workspaces/$wid/generations/$generation_id")
+grep -q '"status":"completed"' <<<"$status" || fail "generation not completed: $status"
+echo "    ok generation $generation_id completed via analyze -> planner -> render"
+
 echo "==> api survives a database outage"
 docker compose stop -t 2 postgres >/dev/null
 code=$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' --max-time 5 http://localhost:4000/readyz || true)

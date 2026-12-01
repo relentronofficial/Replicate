@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { registerProblemHandlers } from './problem.js';
+import { registerGenerationRoutes, type GenerationDeps } from './routes/generations.js';
 import { registerUploadRoutes, type UploadDeps } from './routes/uploads.js';
 
 export interface AppDeps {
@@ -7,6 +8,8 @@ export interface AppDeps {
   pingDb: () => Promise<void>;
   /** Upload and asset routes; omitted in tests that only need health checks. */
   uploads?: UploadDeps;
+  /** Project, generation and SSE routes. */
+  generations?: GenerationDeps;
 }
 
 export function buildApp(deps: AppDeps): FastifyInstance {
@@ -28,6 +31,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   });
 
   if (deps.uploads) registerUploadRoutes(app, deps.uploads);
+  if (deps.generations) registerGenerationRoutes(app, deps.generations);
 
   return app;
 }

@@ -14,6 +14,9 @@ const schemas = {
   'style-dna.v1': 'style_dna',
   'content-dna.v1': 'content_dna',
   'edit-plan.v1': 'edit_plan',
+  'job-delivery': 'job_delivery',
+  'job-progress-report': 'job_progress_report',
+  'job-failure': 'job_failure',
 };
 
 for (const [name, module] of Object.entries(schemas)) {
@@ -45,6 +48,16 @@ writeFileSync(
   '"""Pydantic models generated from @replicut/schemas. Do not edit."""\n\n' +
     'from .content_dna import ContentDNA\n' +
     'from .edit_plan import EditPlan\n' +
+    'from .job_delivery import JobDelivery\n' +
+    'from .job_failure import JobFailure\n' +
+    'from .job_progress_report import JobProgressReport\n' +
     'from .style_dna import StyleDNA\n\n' +
-    '__all__ = ["ContentDNA", "EditPlan", "StyleDNA"]\n',
+    '__all__ = [\n' +
+    '    "ContentDNA",\n' +
+    '    "EditPlan",\n' +
+    '    "JobDelivery",\n' +
+    '    "JobFailure",\n' +
+    '    "JobProgressReport",\n' +
+    '    "StyleDNA",\n' +
+    ']\n',
 );

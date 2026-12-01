@@ -26,6 +26,9 @@ importers:
       '@replicut/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@replicut/queue':
+        specifier: workspace:*
+        version: link:../../packages/queue
       '@replicut/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
@@ -35,6 +38,9 @@ importers:
       fastify:
         specifier: ^5.12.8
         version: 5.12.8
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
       uuidv7:
         specifier: ^1.2.1
         version: 1.2.1
@@ -51,6 +57,9 @@ importers:
       '@types/node':
         specifier: ^22.20.7
         version: 22.20.7
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
       eslint:
         specifier: ^10.16.0
         version: 10.16.0
@@ -153,6 +162,43 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.7)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/queue:
+    dependencies:
+      '@replicut/db':
+        specifier: workspace:*
+        version: link:../db
+      '@replicut/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+    devDependencies:
+      '@replicut/config':
+        specifier: workspace:*
+        version: link:../config
+      '@testcontainers/postgresql':
+        specifier: ^12.2.2
+        version: 12.2.2(bare-buffer@3.7.4)
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
+      eslint:
+        specifier: ^10.16.0
+        version: 10.16.0
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.7)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/schemas:
     dependencies:
       zod:
@@ -183,6 +229,9 @@ importers:
 
   workers/planner:
     dependencies:
+      '@replicut/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       fastify:
         specifier: ^5.12.8
         version: 5.12.8
@@ -208,6 +257,9 @@ importers:
 
   workers/render:
     dependencies:
+      '@replicut/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       fastify:
         specifier: ^5.12.8
         version: 5.12.8

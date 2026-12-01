@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 # Multi-stage build for every Node service in the monorepo (PRD 11.4).
-# Build context: repository root. Pick a service with --target (api, planner, render, web, migrate).
+# Build context: repository root. Pick a service with --target
+# (api, dispatcher, planner, render, web, migrate).
 
 ARG NODE_IMAGE=node:22-trixie-slim
 
@@ -39,6 +40,13 @@ COPY --from=build /out/api .
 USER node
 EXPOSE 4000
 CMD ["node", "dist/server.js"]
+
+# Local stand-in for Cloud Tasks: pushes queued jobs to the workers (roadmap task 6).
+FROM runtime AS dispatcher
+COPY --from=build /out/api .
+USER node
+EXPOSE 4100
+CMD ["node", "dist/dispatcher/main.js"]
 
 FROM runtime AS planner
 COPY --from=build /out/planner .

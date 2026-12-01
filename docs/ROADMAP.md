@@ -63,13 +63,13 @@ API endpoints `POST /v1/workspaces/:wid/uploads` (signed resumable URL against f
 
 ### 6. Job queue and pipeline skeleton
 
-`JobQueue` interface with a Postgres implementation (`SKIP LOCKED`), retries (3 with backoff), idempotency on `job_id`, stuck-job sweeper, `job_events` + `NOTIFY job_progress`. Endpoints `POST …/projects`, `POST …/projects/:pid/generations`, `GET …/generations/:gid`, `GET …/generations/:gid/events` (SSE). Stub workers move a generation through `queued → analyzing → planning → rendering → completed`.
+`JobQueue` interface with a Postgres implementation (`SKIP LOCKED`), retries (3 with backoff), idempotency on `job_id`, stuck-job sweeper, `job_events` + `NOTIFY job_progress`. Endpoints `POST …/projects`, `POST …/projects/:pid/generations`, `GET …/generations/:gid`, `GET …/generations/:gid/events` (SSE). Stub workers move a generation through `queued → analyzing → planning → rendering → completed`. A `dispatcher` service (local stand-in for Cloud Tasks) claims jobs and pushes them to the workers' `/internal/jobs/:type` endpoints; workers report progress to a callback on it.
 
-- [ ] Integration test: creating a generation drives it to `completed` through the stub workers, with ordered `job_events`.
-- [ ] Delivering the same job twice runs its work once (idempotency).
-- [ ] A worker that throws 3 times marks the generation `failed` with an `error_code`.
-- [ ] A job left `running` past `locked_until` is re-enqueued by the sweeper.
-- [ ] SSE client receives step events in the PRD 9.3 shape and a terminal `completed` or `failed` event.
+- [x] Integration test: creating a generation drives it to `completed` through the stub workers, with ordered `job_events`.
+- [x] Delivering the same job twice runs its work once (idempotency).
+- [x] A worker that throws 3 times marks the generation `failed` with an `error_code`.
+- [x] A job left `running` past `locked_until` is re-enqueued by the sweeper.
+- [x] SSE client receives step events in the PRD 9.3 shape and a terminal `completed` or `failed` event.
 
 ## Phase 4: Analysis (PRD 16.3 step 4)
 

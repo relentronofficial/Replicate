@@ -231,13 +231,15 @@ export const jobs = pgTable(
     step: text(),
     lastError: text(),
     lockedUntil: timestamp({ withTimezone: true }),
+    /** Not delivered before this time; pushed back after a failure (retry backoff). */
+    runAfter: timestamp({ withTimezone: true }).notNull().defaultNow(),
     createdAt: createdAt(),
     updatedAt: timestamp({ withTimezone: true })
       .notNull()
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (t) => [index().on(t.status, t.lockedUntil)],
+  (t) => [index().on(t.status, t.lockedUntil), index().on(t.status, t.runAfter)],
 );
 
 export const jobEvents = pgTable(

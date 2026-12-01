@@ -1,8 +1,10 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import { registerStubJob } from './stub-job.js';
 import type { Toolchain } from './toolchain.js';
 
 export interface AppDeps {
   probeToolchain: () => Promise<Toolchain>;
+  stepDelayMs?: number;
 }
 
 export function buildApp(deps: AppDeps): FastifyInstance {
@@ -18,5 +20,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
   });
 
+  registerStubJob(app, 'render', ['cutting', 'encoding'], deps.stepDelayMs ?? 500);
   return app;
 }
