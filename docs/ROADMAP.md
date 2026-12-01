@@ -86,7 +86,7 @@ Python analyze worker: shot boundaries (PySceneDetect), shot-length stats and cu
 
 Transcript with word timestamps (faster-whisper locally; ASR behind an interface so Chirp can be added), silences, filler words, shots, face boxes, loudness. Writes ContentDNA minus story beats and key phrases. Implemented: `ASR_PROVIDER` = `faster-whisper` (default model `large-v3`) or `none`; the word-timing test uses a synthetic labelled clip (`tests/fixtures/labelled_speech.*`, espeak-ng words joined at known times) and runs in CI with `ASR_TEST_MODEL=base.en`. ContentDNA gains a face track used for the 9:16 crop.
 
-- [ ] On a labelled fixture clip, word timestamps are within 120 ms of the labels for ≥ 90% of words.
+- [x] On a labelled fixture clip, word timestamps are within 120 ms of the labels for ≥ 90% of words.
 - [x] Silences ≥ 0.5 s in a fixture are detected with start/end within 100 ms.
 - [x] Output validates against the ContentDNA schema.
 - [x] ASR provider is swappable via config; tests use a fake provider returning a fixed transcript.
@@ -151,7 +151,7 @@ Dashboard with two drop zones (① Reference, ② Your Video) and attestation ch
 
 Playwright happy path against `docker compose up` with AI calls served from recorded fixtures; a `pnpm golden` script that runs real reference/source pairs through the live pipeline and writes a report (plan validity, latency, AI cost per Reel). Status: the 3 committed pairs (`tests/golden/pairs.json`) are synthetic ffmpeg recipes and the recorded run was offline (AI cost 0); median for 60 s sources 80 s on a 4-CPU dev container. Rerun with real, consented pairs and `OPENROUTER_API_KEY` before launch. The e2e test runs with `ASR_PROVIDER=none` and the offline planner instead of recorded AI fixtures.
 
-- [ ] Playwright: upload a fixture reference and source, create a Reel, wait for completion, download, and verify the file is 1080×1920 H.264 — passes in CI.
+- [x] Playwright: upload a fixture reference and source, create a Reel, wait for completion, download, and verify the file is 1080×1920 H.264 — passes in CI.
 - [x] `pnpm golden` on 3 committed pairs completes with valid plans and records cost and latency per Reel in `tests/golden/report.json`.
 - [x] Median time from both uploads complete to finished render is under 5 minutes for a 60 s source on the reference machine (recorded in the report).
 - [x] README documents the full local flow from clean clone to downloaded Reel.
