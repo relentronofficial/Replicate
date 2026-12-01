@@ -15,7 +15,7 @@ pnpm workspaces + Turborepo, shared `packages/config` (tsconfig strict, eslint, 
 - [x] `pnpm install && pnpm lint && pnpm typecheck && pnpm test` passes on a clean clone.
 - [x] A deliberate type error in any package fails `pnpm typecheck` (strict mode and `noUncheckedIndexedAccess` are on).
 - [x] `uv run pytest` passes in `workers/analyze` with one placeholder test.
-- [ ] CI workflow runs all of the above on pull requests and is green.
+- [x] CI workflow runs all of the above on pull requests and is green.
 - [x] `.env.example` exists; `.env` is gitignored.
 
 ### 2. Core schemas (`packages/schemas`)
