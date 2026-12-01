@@ -1,8 +1,10 @@
 name: Model evaluation
 
-# Manual: Actions -> Model evaluation -> Run workflow. Needs the repository secret
-# OPENROUTER_API_KEY. Spends OpenRouter credit, so it never runs on pushes or PRs.
+# Manual: Actions -> Model evaluation -> Run workflow (once this file is on the default branch),
+# or a push whose commit message contains [run-eval]. Needs the repository secret
+# OPENROUTER_API_KEY. Spends OpenRouter credit, so ordinary pushes and PRs never run it.
 on:
+  push:
   workflow_dispatch:
     inputs:
       whisper_models:
@@ -25,8 +27,15 @@ on:
 permissions:
   contents: read
 
+env:
+  WHISPER_MODELS: ${{ inputs.whisper_models || 'small large-v3' }}
+  WHISPER_LANGUAGE: ${{ inputs.whisper_language || '' }}
+  OPENROUTER_MODELS: ${{ inputs.openrouter_models || 'google/gemini-2.5-flash' }}
+  DATASET: ${{ inputs.dataset || 'workers/analyze/tests/fixtures' }}
+
 jobs:
   asr:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-eval]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -41,18 +50,18 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: hf-eval-${{ inputs.whisper_models }}
+          key: hf-eval-${{ env.WHISPER_MODELS }}
       - name: Compare Whisper and OpenRouter
         working-directory: workers/analyze
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           lang=()
-          [ -n "${{ inputs.whisper_language }}" ] && lang=(--language "${{ inputs.whisper_language }}")
+          [ -n "$WHISPER_LANGUAGE" ] && lang=(--language "$WHISPER_LANGUAGE")
           uv run python -m replicut_analyze.eval.asr_eval \
-            --data "$GITHUB_WORKSPACE/${{ inputs.dataset }}" \
-            --whisper ${{ inputs.whisper_models }} "${lang[@]}" \
-            --openrouter ${{ inputs.openrouter_models }} \
+            --data "$GITHUB_WORKSPACE/$DATASET" \
+            --whisper $WHISPER_MODELS "${lang[@]}" \
+            --openrouter $OPENROUTER_MODELS \
             --out "$GITHUB_WORKSPACE/asr-report.json"
       - uses: actions/upload-artifact@v4
         with:
@@ -60,7 +69,7 @@ jobs:
           path: asr-report.json
 
   planner:
-    if: ${{ inputs.run_planner }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_planner) || contains(github.event.head_commit.message, '[run-eval]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
