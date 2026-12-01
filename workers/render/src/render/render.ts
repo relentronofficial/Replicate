@@ -20,6 +20,20 @@ const exec = promisify(execFile);
 /** Vendored caption fonts (OFL), so captions look the same everywhere. */
 export const FONTS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'fonts');
 
+/**
+ * A fontconfig file that sees only the vendored fonts. libass otherwise falls back to whatever
+ * the machine has installed, so captions (Tamil fallback especially) would differ per machine.
+ */
+async function isolatedFontconfig(dir: string): Promise<string> {
+  const path = join(dir, 'fonts.conf');
+  await writeFile(
+    path,
+    `<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig>\n` +
+      `  <dir>${FONTS_DIR}</dir>\n  <cachedir>${join(dir, 'fc-cache')}</cachedir>\n</fontconfig>\n`,
+  );
+  return path;
+}
+
 export interface ProbeInfo extends SourceInfo {
   durationSec: number;
   fps: number;
@@ -106,6 +120,7 @@ export async function render(
     fontsDir: FONTS_DIR,
   });
   const totalUs = planDurationSec(plan) * 1e6;
+  const fontconfig = await isolatedFontconfig(dirname(files.output));
 
   await new Promise<void>((resolve, reject) => {
     const proc = spawn(
@@ -127,7 +142,10 @@ export async function render(
         '-nostats',
         files.output,
       ],
-      { stdio: ['ignore', 'pipe', 'pipe'] },
+      {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, FONTCONFIG_FILE: fontconfig },
+      },
     );
     let stderr = '';
     proc.stderr.on('data', (d: Buffer) => (stderr += d.toString()));

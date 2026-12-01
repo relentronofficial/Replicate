@@ -63,7 +63,7 @@ jobs:
         env:
           # Runs the word-timestamp accuracy test on the labelled speech fixture.
           ASR_TEST_MODEL: base.en
-        run: pnpm test
+        run: pnpm turbo run test --continue
 
   # Builds every image and runs the local stack end to end (roadmap task 4).
   compose:
