@@ -259,6 +259,9 @@ def summary_markdown(reports: list[ProviderReport], clips: int) -> str:
             f"| {r.provider} | {r.mean('wer')} | {r.mean('cer')} | {r.mean('timing_raw')} | "
             f"{r.mean('timing_aligned')} | {r.mean('latency_sec')} | {cost} | {errors} |"
         )
+    failures = [(r.provider, c.clip, c.error) for r in reports for c in r.clips if c.error]
+    if failures:
+        lines += ["", "Errors:", ""] + [f"- {p} / {clip}: {err}" for p, clip, err in failures]
     return "\n".join(lines) + "\n"
 
 

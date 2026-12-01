@@ -129,7 +129,9 @@ for (const pair of pairs) {
     latencySec,
     aiCostUsd: gen.aiCostUsd,
   });
-  console.log(`${gen.status} in ${latencySec} s, AI ${gen.aiCostUsd} USD`);
+  console.log(
+    `${gen.status}${gen.errorCode ? ` (${gen.errorCode})` : ''} in ${latencySec} s, AI ${gen.aiCostUsd} USD`,
+  );
 }
 
 const sixty = results

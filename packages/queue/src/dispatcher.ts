@@ -21,6 +21,8 @@ export interface StageHooks {
   prepare(job: Job): Promise<{ input: Record<string, unknown> } | { skip: true }>;
   /** Saves the worker's result, in the transaction that marks the job succeeded. */
   persist(tx: DbOrTx, job: Job, output: unknown): Promise<void>;
+  /** Optional: records what a failed attempt left behind (e.g. its model calls). */
+  failed?(job: Job, failure: JobFailure): Promise<void>;
 }
 
 /** A failure with a stable code; `retryable: false` fails the generation at once. */
@@ -164,6 +166,9 @@ export class Dispatcher {
           ? err.failure
           : { code: 'WORKER_ERROR', message: String(err).slice(0, 500), retryable: true };
       const outcome = await this.pipeline.jobFailed(job, failure);
+      await this.hooks[job.type]?.failed?.(job, failure).catch((e: unknown) => {
+        this.log('failure hook error', { jobId: job.id, error: String(e) });
+      });
       this.log('job failed', { jobId: job.id, type: job.type, code: failure.code, outcome });
     }
   }

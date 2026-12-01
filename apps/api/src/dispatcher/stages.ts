@@ -316,6 +316,10 @@ export function planStage(deps: StageDeps): StageHooks {
       }
       await recordAiCalls(tx, job.generationId, result.aiCalls);
     },
+
+    async failed(job, failure) {
+      await recordAiCalls(db, job.generationId, failure.aiCalls ?? []);
+    },
   };
 }
 

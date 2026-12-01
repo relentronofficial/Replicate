@@ -91,10 +91,15 @@ export async function runPlan(
       : heuristicPlan(style, content);
   } catch (err) {
     if (err instanceof AiError || err instanceof PlanImpossible) {
+      const lastError = ai?.calls.findLast((c) => c.error)?.error;
       throw new JobFailed(422, {
         code: 'PLAN_INVALID',
-        message: err.message.slice(0, 400),
+        message: `${err.message}${lastError ? ` Last model error: ${lastError}` : ''}`.slice(
+          0,
+          480,
+        ),
         retryable: false,
+        aiCalls: ai?.calls ?? [],
       });
     }
     throw err;

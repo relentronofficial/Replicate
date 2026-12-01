@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AiCallLog } from './jobs.js';
 
 /**
  * Generation pipeline contracts (PRD 5.2, 9.2, 9.3): job types, the progress events streamed to
@@ -130,6 +131,8 @@ export const JobFailure = z
     code: z.string().min(1).max(64),
     message: z.string().max(500),
     retryable: z.boolean().default(true),
+    /** Model calls made before the failure, so they are still logged and costed (PRD 7.3). */
+    aiCalls: z.array(AiCallLog).optional(),
   })
   .meta({ title: 'JobFailure' });
 export type JobFailure = z.infer<typeof JobFailure>;
