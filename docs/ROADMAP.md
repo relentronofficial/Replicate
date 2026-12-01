@@ -105,13 +105,13 @@ OpenRouter client (OpenAI-compatible SDK), role-based model router reading `ai_m
 
 ### 10. Renderer core (FFmpeg)
 
-Render worker that takes a hand-written EditPlan and the source: cut/trim/concat, speed, face-aware 9:16 crop and punch zoom, 3D LUT colour, music mix with ducking under speech, final encode to 1080×1920, 30 fps, H.264 High, AAC 48 kHz, ≤ 100 MB. Reads only the source and music library.
+Render worker that takes a hand-written EditPlan and the source: cut/trim/concat, speed, face-aware 9:16 crop and punch zoom, 3D LUT colour, music mix with ducking under speech, final encode to 1080×1920, 30 fps, H.264 High, AAC 48 kHz, ≤ 100 MB. Reads only the source and music library. Implemented as one FFmpeg filter graph built from the plan (`workers/render/src/render/graph.ts`): segments trimmed on a 30 fps grid, face-following crop from the ContentDNA face track, LUT blended by `color.strength`, music ducked with `sidechaincompress`.
 
-- [ ] Segment boundaries are frame-accurate to ±1 frame at 30 fps (checked with ffprobe on output).
-- [ ] Face stays inside the centre 60% of frame width for ≥ 95% of frames on a fixture with a moving face.
-- [ ] Speech stays ≥ 10 dB above music in ducked regions (measured with loudness analysis).
-- [ ] Output stream specs match RN-7 exactly (ffprobe assertions).
-- [ ] An EditPlan referencing the reference asset as a media source is rejected.
+- [x] Segment boundaries are frame-accurate to ±1 frame at 30 fps (checked with ffprobe on output).
+- [x] Face stays inside the centre 60% of frame width for ≥ 95% of frames on a fixture with a moving face.
+- [x] Speech stays ≥ 10 dB above music in ducked regions (measured with loudness analysis).
+- [x] Output stream specs match RN-7 exactly (ffprobe assertions).
+- [x] An EditPlan referencing the reference asset as a media source is rejected.
 
 ### 11. Captions, effects and transitions
 

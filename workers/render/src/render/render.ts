@@ -1,0 +1,120 @@
+import { spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import type { EditPlan } from '@replicut/schemas';
+import {
+  ENCODE_ARGS,
+  OUT,
+  buildGraph,
+  segmentFrames,
+  type FacePoint,
+  type SourceInfo,
+} from './graph.js';
+
+const exec = promisify(execFile);
+
+export interface ProbeInfo extends SourceInfo {
+  durationSec: number;
+  fps: number;
+  bytes: number;
+}
+
+export async function probe(path: string): Promise<ProbeInfo> {
+  const { stdout } = await exec('ffprobe', [
+    '-v',
+    'error',
+    '-print_format',
+    'json',
+    '-show_format',
+    '-show_streams',
+    path,
+  ]);
+  const data = JSON.parse(stdout) as {
+    format: { duration?: string; size?: string };
+    streams: { codec_type: string; width?: number; height?: number; avg_frame_rate?: string }[];
+  };
+  const video = data.streams.find((s) => s.codec_type === 'video');
+  if (!video?.width || !video.height) throw new Error('source has no video stream');
+  const [num, den] = (video.avg_frame_rate ?? '30/1').split('/').map(Number);
+  return {
+    width: video.width,
+    height: video.height,
+    hasAudio: data.streams.some((s) => s.codec_type === 'audio'),
+    durationSec: Number(data.format.duration ?? 0),
+    fps: num && den ? num / den : OUT.fps,
+    bytes: Number(data.format.size ?? 0),
+  };
+}
+
+export interface RenderFiles {
+  source: string;
+  lut: string | null;
+  music: string | null;
+  output: string;
+}
+
+/**
+ * Renders an EditPlan with FFmpeg. Reads only the source, the LUT and the music track: the
+ * reference never reaches the renderer (PRD 7.8). Calls `onProgress` with 0-100.
+ */
+export async function render(
+  plan: EditPlan,
+  faceTrack: FacePoint[],
+  files: RenderFiles,
+  onProgress: (pct: number) => void = () => {},
+): Promise<ProbeInfo> {
+  const source = await probe(files.source);
+  for (const [i, s] of plan.segments.entries()) {
+    if (s.out > source.durationSec + 0.05) {
+      throw new Error(
+        `segment ${i} ends at ${s.out} s, after the source (${source.durationSec} s)`,
+      );
+    }
+  }
+  const inputs = ['-i', files.source];
+  if (files.music) inputs.push('-i', files.music);
+  const { graph, video, audio } = buildGraph({
+    plan,
+    source,
+    faceTrack,
+    musicInput: files.music ? 1 : null,
+    lutPath: files.lut,
+  });
+  const totalUs = (plan.segments.reduce((sum, s) => sum + segmentFrames(s), 0) / OUT.fps) * 1e6;
+
+  await new Promise<void>((resolve, reject) => {
+    const proc = spawn(
+      'ffmpeg',
+      [
+        '-v',
+        'error',
+        '-y',
+        ...inputs,
+        '-filter_complex',
+        graph,
+        '-map',
+        `[${video}]`,
+        '-map',
+        `[${audio}]`,
+        ...ENCODE_ARGS,
+        '-progress',
+        'pipe:1',
+        '-nostats',
+        files.output,
+      ],
+      { stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    let stderr = '';
+    proc.stderr.on('data', (d: Buffer) => (stderr += d.toString()));
+    proc.stdout.on('data', (d: Buffer) => {
+      const m = /out_time_us=(\d+)/.exec(d.toString());
+      if (m?.[1]) onProgress(Math.min(99, Math.round((Number(m[1]) / totalUs) * 100)));
+    });
+    proc.on('error', reject);
+    proc.on('close', (code) =>
+      code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}: ${stderr.slice(-800)}`)),
+    );
+  });
+  onProgress(100);
+  return probe(files.output);
+}
