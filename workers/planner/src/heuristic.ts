@@ -187,12 +187,14 @@ export function heuristicPlan(style: StyleDNA, content: ContentDNA): EditPlan {
     ...segments.map((_, i) => i),
   ].filter((i, k, all) => i >= 0 && all.indexOf(i) === k);
   const minutes = total / 60;
+  // At most every other shot carries an effect, however busy the reference measured.
+  const budget = Math.max(1, Math.floor(segments.length / 2));
   let next = 0;
   for (const e of [...effectList].sort((a, b) =>
     a.type === 'punchZoom' ? -1 : b.type === 'punchZoom' ? 1 : 0,
   )) {
     const count = Math.max(e.type === 'punchZoom' ? 1 : 0, Math.round(e.perMin * minutes));
-    for (let k = 0; k < count && next < slots.length; k++, next++) {
+    for (let k = 0; k < count && next < slots.length && next < budget; k++, next++) {
       const sg = segments[slots[next] ?? -1];
       if (!sg) continue;
       const beat = beatStarts.find((t) => sg.in <= t + 0.05 && sg.out > t);

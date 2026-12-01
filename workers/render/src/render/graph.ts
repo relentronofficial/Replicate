@@ -147,6 +147,8 @@ export function buildGraph(inp: GraphInputs): { graph: string; video: string; au
         `scale=${OUT.w}:${OUT.h}:flags=lanczos`,
         'setsar=1',
         ...effects,
+        // Effects that scale (shake) can change the sample aspect ratio; concat needs 1:1.
+        'setsar=1',
         `trim=end_frame=${frames}`,
         'setpts=PTS-STARTPTS',
         `format=yuv420p[v${i}]`,

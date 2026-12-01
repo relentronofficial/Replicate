@@ -163,6 +163,19 @@ describe('render', () => {
     expect(info).toMatchObject({ width: 1080, height: 1920 });
   });
 
+  it('joins segments whose effects rescale the frame (shake) without a SAR mismatch', async () => {
+    const shaky = join(dir, 'shaky.mp4');
+    await render(
+      plan([
+        { in: 0, out: 1, effects: [{ type: 'shake', at: 0.1, intensity: 0.8 }] },
+        { in: 2, out: 3, effects: [{ type: 'punchZoom', at: 0.1, intensity: 0.5 }] },
+      ]),
+      [],
+      { source: colours, lut: null, music: null, output: shaky },
+    );
+    expect(rgbFrames(shaky, 4, 4).length).toBeGreaterThanOrEqual(59);
+  });
+
   it('rejects a segment past the end of the source', async () => {
     await expect(
       render(plan([{ in: 5, out: 9 }]), [], {

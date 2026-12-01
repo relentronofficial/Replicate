@@ -43,6 +43,19 @@ describe('heuristic planner', () => {
     expect(highlighted).toEqual(expect.arrayContaining(['MISTAKES']));
   });
 
+  it('puts effects on at most half of the shots, however busy the reference', () => {
+    const busy: StyleDNA = {
+      ...style,
+      effects: [
+        { type: 'punchZoom', perMin: 60, intensity: 0.5 },
+        { type: 'shake', perMin: 60, intensity: 0.5 },
+      ],
+    };
+    const plan = heuristicPlan(busy, content());
+    const withEffects = plan.segments.filter((s) => s.effects?.length).length;
+    expect(withEffects).toBeLessThanOrEqual(Math.floor(plan.segments.length / 2));
+  });
+
   it('leaves captions out when the reference has none', () => {
     const noCaptions: StyleDNA = { ...style, captions: { enabled: false } };
     expect(heuristicPlan(noCaptions, content()).segments.every((s) => !s.caption)).toBe(true);
