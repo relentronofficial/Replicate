@@ -1,0 +1,303 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "output": {
+      "$ref": "#/$defs/Output"
+    },
+    "segments": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Segment"
+      }
+    },
+    "color": {
+      "$ref": "#/$defs/PlanColor"
+    },
+    "music": {
+      "$ref": "#/$defs/PlanMusic"
+    },
+    "brand": {
+      "$ref": "#/$defs/Brand"
+    }
+  },
+  "required": [
+    "version",
+    "output",
+    "segments"
+  ],
+  "additionalProperties": false,
+  "title": "EditPlan",
+  "$defs": {
+    "Output": {
+      "type": "object",
+      "properties": {
+        "w": {
+          "type": "number",
+          "const": 1080
+        },
+        "h": {
+          "type": "number",
+          "const": 1920
+        },
+        "fps": {
+          "type": "number",
+          "const": 30
+        }
+      },
+      "required": [
+        "w",
+        "h",
+        "fps"
+      ],
+      "additionalProperties": false
+    },
+    "Segment": {
+      "type": "object",
+      "properties": {
+        "src": {
+          "type": "string",
+          "const": "source"
+        },
+        "in": {
+          "type": "number",
+          "minimum": 0
+        },
+        "out": {
+          "type": "number",
+          "minimum": 0
+        },
+        "speed": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 4
+        },
+        "crop": {
+          "$ref": "#/$defs/Crop"
+        },
+        "caption": {
+          "$ref": "#/$defs/SegmentCaption"
+        },
+        "effects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SegmentEffect"
+          }
+        },
+        "transitionOut": {
+          "$ref": "#/$defs/Transition"
+        }
+      },
+      "required": [
+        "src",
+        "in",
+        "out",
+        "speed",
+        "crop"
+      ],
+      "additionalProperties": false
+    },
+    "Crop": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "face",
+            "center"
+          ]
+        },
+        "scale": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3
+        }
+      },
+      "required": [
+        "mode",
+        "scale"
+      ],
+      "additionalProperties": false
+    },
+    "SegmentCaption": {
+      "type": "object",
+      "properties": {
+        "lines": {
+          "minItems": 1,
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "highlight": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "style": {
+          "type": "string",
+          "minLength": 1
+        },
+        "anim": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "lines",
+        "highlight",
+        "style",
+        "anim"
+      ],
+      "additionalProperties": false
+    },
+    "SegmentEffect": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/EffectType"
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0
+        },
+        "intensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "type",
+        "at",
+        "intensity"
+      ],
+      "additionalProperties": false
+    },
+    "EffectType": {
+      "type": "string",
+      "enum": [
+        "punchZoom",
+        "shake",
+        "motionBlur",
+        "flash",
+        "zoomIn",
+        "zoomOut"
+      ]
+    },
+    "Transition": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/TransitionType"
+        },
+        "dur": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 2
+        }
+      },
+      "required": [
+        "type",
+        "dur"
+      ],
+      "additionalProperties": false
+    },
+    "TransitionType": {
+      "type": "string",
+      "enum": [
+        "cut",
+        "whip",
+        "zoom",
+        "flash",
+        "matchCut",
+        "fade"
+      ]
+    },
+    "PlanColor": {
+      "type": "object",
+      "properties": {
+        "lut3d": {
+          "type": "string",
+          "pattern": "^gs:\\/\\/.+"
+        },
+        "strength": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "strength"
+      ],
+      "additionalProperties": false
+    },
+    "PlanMusic": {
+      "type": "object",
+      "properties": {
+        "trackId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "gainDb": {
+          "type": "number",
+          "maximum": 0
+        },
+        "duck": {
+          "type": "boolean"
+        },
+        "beatAlign": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "trackId",
+        "gainDb",
+        "duck",
+        "beatAlign"
+      ],
+      "additionalProperties": false
+    },
+    "Brand": {
+      "type": "object",
+      "properties": {
+        "logo": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^gs:\\/\\/.+"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cta": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "logo",
+        "cta"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -12,30 +12,30 @@ Tasks follow the build order in PRD section 16.3, adapted for local-only, single
 
 pnpm workspaces + Turborepo, shared `packages/config` (tsconfig strict, eslint, prettier), Vitest, uv-managed Python workspace for `workers/analyze`, GitHub Actions CI running lint, typecheck and tests.
 
-- [ ] `pnpm install && pnpm lint && pnpm typecheck && pnpm test` passes on a clean clone.
-- [ ] A deliberate type error in any package fails `pnpm typecheck` (strict mode and `noUncheckedIndexedAccess` are on).
-- [ ] `uv run pytest` passes in `workers/analyze` with one placeholder test.
+- [x] `pnpm install && pnpm lint && pnpm typecheck && pnpm test` passes on a clean clone.
+- [x] A deliberate type error in any package fails `pnpm typecheck` (strict mode and `noUncheckedIndexedAccess` are on).
+- [x] `uv run pytest` passes in `workers/analyze` with one placeholder test.
 - [ ] CI workflow runs all of the above on pull requests and is green.
-- [ ] `.env.example` exists; `.env` is gitignored.
+- [x] `.env.example` exists; `.env` is gitignored.
 
 ### 2. Core schemas (`packages/schemas`)
 
 Zod schemas for StyleDNA v1, ContentDNA v1 and EditPlan v1 (PRD 7.4), JSON Schema export, generated pydantic models for the analyzer.
 
-- [ ] The three example documents in PRD 7.4 parse successfully; fixtures with a missing required field, a wrong type or `version: 2` are rejected.
-- [ ] Every StyleDNA dimension accepts the value `"unknown"` or a confidence flag, per AN-1.
-- [ ] `pnpm --filter schemas build` writes JSON Schema files; a generator script produces pydantic models in `workers/analyze`.
-- [ ] Contract test: a document round-trips TS → JSON → pydantic → JSON → TS unchanged.
-- [ ] CI fails if the generated pydantic models are out of date with the Zod source.
+- [x] The three example documents in PRD 7.4 parse successfully; fixtures with a missing required field, a wrong type or `version: 2` are rejected.
+- [x] Every StyleDNA dimension accepts the value `"unknown"` or a confidence flag, per AN-1. (The schema has the 8 dimensions of the PRD 7.4 example; AN-1 says 11 without listing them, so this needs a decision.)
+- [x] `pnpm --filter schemas build` writes JSON Schema files; a generator script produces pydantic models in `workers/analyze`.
+- [x] Contract test: a document round-trips TS → JSON → pydantic → JSON → TS unchanged.
+- [x] CI fails if the generated pydantic models are out of date with the Zod source.
 
 ### 3. Database package (`packages/db`)
 
-Drizzle schema and migrations for the MVP subset of PRD 8.1: `users`, `workspaces`, `assets`, `references`, `style_dnas`, `content_dnas`, `projects`, `generations`, `jobs`, `job_events`, `ai_models`, `ai_calls`, `music_tracks`. UUIDv7 keys, indexes per PRD 8.2. Seed: one local user and workspace, `ai_models` rows, a handful of royalty-free music tracks.
+Drizzle schema and migrations for the MVP subset of PRD 8.1: `users`, `workspaces`, `assets`, `references`, `style_dnas`, `content_dnas`, `projects`, `generations`, `jobs`, `job_events`, `ai_models`, `ai_calls`, `music_tracks`. UUIDv7 keys, indexes per PRD 8.2. Seed: one local user and workspace and `ai_models` rows. Music tracks are seeded once the licensed library is chosen (PRD 16.2 open question).
 
-- [ ] Testcontainers test: migrations apply to an empty Postgres 16, and applying them twice is a no-op.
-- [ ] Seed is idempotent (running it twice leaves the same row counts).
-- [ ] `style_dnas` enforces UNIQUE(workspace_id, fingerprint); inserting a duplicate fails.
-- [ ] jsonb columns are typed with the Zod types from `packages/schemas` (no duplicate type definitions).
+- [x] Testcontainers test: migrations apply to an empty Postgres 16, and applying them twice is a no-op.
+- [x] Seed is idempotent (running it twice leaves the same row counts).
+- [x] `style_dnas` enforces UNIQUE(workspace_id, fingerprint); inserting a duplicate fails.
+- [x] jsonb columns are typed with the Zod types from `packages/schemas` (no duplicate type definitions).
 
 ## Phase 2: Local runtime (PRD 16.3 step 2, local instead of Terraform)
 

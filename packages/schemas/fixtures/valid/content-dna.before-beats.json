@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "durationSec": 12,
+  "language": "ta-en",
+  "transcript": [
+    { "w": "vanakkam", "s": 0.2, "e": 0.8 },
+    { "w": "friends", "s": 0.8, "e": 1.3 }
+  ],
+  "shots": [{ "s": 0, "e": 12 }],
+  "beats": [],
+  "keyPhrases": [],
+  "silences": []
+}

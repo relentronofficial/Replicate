@@ -1,0 +1,129 @@
+# Generated from packages/schemas/json/edit-plan.v1.json. Do not edit; run `pnpm --filter @replicut/analyze gen:schemas`.
+
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, RootModel
+
+
+class Output(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    w: Literal[1080]
+    h: Literal[1920]
+    fps: Literal[30]
+
+
+class Crop(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    mode: Literal["face", "center"]
+    scale: Annotated[float, Field(ge=1.0, le=3.0)]
+
+
+class Line(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+class HighlightItem(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+class SegmentCaption(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    lines: Annotated[list[Line], Field(max_length=3, min_length=1)]
+    highlight: list[HighlightItem]
+    style: Annotated[str, Field(min_length=1)]
+    anim: Annotated[str, Field(min_length=1)]
+
+
+class EffectType(
+    RootModel[Literal["punchZoom", "shake", "motionBlur", "flash", "zoomIn", "zoomOut"]]
+):
+    root: Literal["punchZoom", "shake", "motionBlur", "flash", "zoomIn", "zoomOut"]
+
+
+class TransitionType(RootModel[Literal["cut", "whip", "zoom", "flash", "matchCut", "fade"]]):
+    root: Literal["cut", "whip", "zoom", "flash", "matchCut", "fade"]
+
+
+class PlanColor(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    lut3d: Annotated[str | None, Field(pattern="^gs:\\/\\/.+")] = None
+    strength: Annotated[float, Field(ge=0.0, le=1.0)]
+
+
+class PlanMusic(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    trackId: Annotated[str, Field(min_length=1)]
+    gainDb: Annotated[float, Field(le=0.0)]
+    duck: bool
+    beatAlign: bool
+
+
+class Logo(RootModel[str]):
+    root: Annotated[str, Field(pattern="^gs:\\/\\/.+")]
+
+
+class Cta(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+class Brand(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    logo: Logo | None
+    cta: Cta | None
+
+
+class SegmentEffect(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: EffectType
+    at: Annotated[float, Field(ge=0.0)]
+    intensity: Annotated[float, Field(ge=0.0, le=1.0)]
+
+
+class Transition(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: TransitionType
+    dur: Annotated[float, Field(gt=0.0, le=2.0)]
+
+
+class Segment(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    src: Literal["source"]
+    in_: Annotated[float, Field(alias="in", ge=0.0)]
+    out: Annotated[float, Field(ge=0.0)]
+    speed: Annotated[float, Field(ge=0.25, le=4.0)]
+    crop: Crop
+    caption: SegmentCaption | None = None
+    effects: list[SegmentEffect] | None = None
+    transitionOut: Transition | None = None
+
+
+class EditPlan(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    version: Literal[1]
+    output: Output
+    segments: Annotated[list[Segment], Field(min_length=1)]
+    color: PlanColor | None = None
+    music: PlanMusic | None = None
+    brand: Brand | None = None

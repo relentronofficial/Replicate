@@ -36,25 +36,25 @@ Leave room in schemas and interfaces where the PRD says so, but write no code fo
 
 ## Tech stack (PRD section 6)
 
-| Layer | Choice |
-| --- | --- |
-| Languages | TypeScript on Node 22 LTS everywhere except the analyzer; Python 3.12 for CV/audio |
-| Monorepo | pnpm workspaces + Turborepo; uv for Python |
-| Frontend | Next.js (App Router), React, Tailwind CSS, shadcn/ui, TanStack Query; next-intl (`en`, `ta-Latn`) |
-| API | Fastify, Zod validation, OpenAPI generated from Zod |
-| Auth | Better Auth (deferred; single seeded user for MVP) |
-| DB | PostgreSQL 16, Drizzle ORM + drizzle-kit |
-| Queue | @google-cloud/tasks in the PRD; Postgres-backed `JobQueue` locally for MVP |
-| Analyzer | FastAPI, FFmpeg 7, PySceneDetect, OpenCV, MediaPipe, librosa, scikit-learn |
-| ASR | Google Speech-to-Text V2 (Chirp, `ta-IN`); fallback faster-whisper large-v3 (local default for MVP) |
-| LLM / vision | OpenRouter via the OpenAI-compatible SDK |
-| Rendering | FFmpeg (cuts, crop, LUT, audio, encode) + Remotion (captions, kinetic text, transitions, overlays) |
-| Fonts | Noto Sans Tamil, Noto Sans, Anton, Montserrat, Poppins (OFL) |
-| Payments | Razorpay + Stripe behind `BillingProvider` (deferred) |
-| Email | Resend + React Email (deferred) |
-| Analytics / errors | PostHog, Sentry (later) |
-| IaC / CI | Terraform (deferred); GitHub Actions for lint, typecheck and tests |
-| Testing | Vitest, Playwright, pytest, Testcontainers (Postgres) |
+| Layer              | Choice                                                                                              |
+| ------------------ | --------------------------------------------------------------------------------------------------- |
+| Languages          | TypeScript on Node 22 LTS everywhere except the analyzer; Python 3.12 for CV/audio                  |
+| Monorepo           | pnpm workspaces + Turborepo; uv for Python                                                          |
+| Frontend           | Next.js (App Router), React, Tailwind CSS, shadcn/ui, TanStack Query; next-intl (`en`, `ta-Latn`)   |
+| API                | Fastify, Zod validation, OpenAPI generated from Zod                                                 |
+| Auth               | Better Auth (deferred; single seeded user for MVP)                                                  |
+| DB                 | PostgreSQL 16, Drizzle ORM + drizzle-kit                                                            |
+| Queue              | @google-cloud/tasks in the PRD; Postgres-backed `JobQueue` locally for MVP                          |
+| Analyzer           | FastAPI, FFmpeg 7, PySceneDetect, OpenCV, MediaPipe, librosa, scikit-learn                          |
+| ASR                | Google Speech-to-Text V2 (Chirp, `ta-IN`); fallback faster-whisper large-v3 (local default for MVP) |
+| LLM / vision       | OpenRouter via the OpenAI-compatible SDK                                                            |
+| Rendering          | FFmpeg (cuts, crop, LUT, audio, encode) + Remotion (captions, kinetic text, transitions, overlays)  |
+| Fonts              | Noto Sans Tamil, Noto Sans, Anton, Montserrat, Poppins (OFL)                                        |
+| Payments           | Razorpay + Stripe behind `BillingProvider` (deferred)                                               |
+| Email              | Resend + React Email (deferred)                                                                     |
+| Analytics / errors | PostHog, Sentry (later)                                                                             |
+| IaC / CI           | Terraform (deferred); GitHub Actions for lint, typecheck and tests                                  |
+| Testing            | Vitest, Playwright, pytest, Testcontainers (Postgres)                                               |
 
 Repository layout follows PRD section 6.2 (`apps/`, `workers/`, `packages/`, `tests/`); create only the directories a task needs.
 
