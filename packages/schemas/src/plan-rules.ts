@@ -1,0 +1,107 @@
+import { planDurationSec, segmentFrames, OUTPUT_FPS, type EditPlan } from './edit-plan.js';
+import type { CaptionStyle } from './jobs.js';
+import type { StyleDNA } from './style-dna.js';
+
+/** Reel length limits (PRD PL-1). */
+export const PLAN_LIMITS = {
+  minSec: 7,
+  maxSec: 90,
+  maxCaptionChars: 30,
+  maxCaptionLines: 3,
+} as const;
+
+/** Visible characters (grapheme clusters), so Tamil vowel signs count with their consonant. */
+function graphemes(text: string): number {
+  return [...new Intl.Segmenter('ta', { granularity: 'grapheme' }).segment(text)].length;
+}
+
+/**
+ * Code checks on an EditPlan beyond its schema (PRD 7.4 plan validator). Returns one specific
+ * message per problem; an empty list means the plan is valid.
+ */
+export function validatePlan(plan: EditPlan, ctx: { sourceDurationSec: number }): string[] {
+  const errors: string[] = [];
+  plan.segments.forEach((s, i) => {
+    const at = `segments.${i}`;
+    if (s.out > ctx.sourceDurationSec + 0.05) {
+      errors.push(`${at}: ends at ${s.out} s, after the source (${ctx.sourceDurationSec} s)`);
+    }
+    if (s.out <= s.in) errors.push(`${at}: out (${s.out}) must be after in (${s.in})`);
+    const dur = segmentFrames(s) / OUTPUT_FPS;
+    plan.segments.slice(0, i).forEach((p, j) => {
+      if (s.in < p.out - 0.01 && p.in < s.out - 0.01) {
+        errors.push(
+          `${at}: source range ${s.in}-${s.out} s overlaps segments.${j} (${p.in}-${p.out} s)`,
+        );
+      }
+    });
+    s.effects?.forEach((e, k) => {
+      if (e.at > dur)
+        errors.push(
+          `${at}.effects.${k}: at ${e.at} s is after the segment ends (${dur.toFixed(2)} s)`,
+        );
+    });
+    const next = plan.segments[i + 1];
+    if (s.transitionOut && s.transitionOut.type !== 'cut' && next) {
+      const shortest = Math.min(dur, segmentFrames(next) / OUTPUT_FPS);
+      if (s.transitionOut.dur >= shortest) {
+        errors.push(
+          `${at}.transitionOut: ${s.transitionOut.dur} s is not shorter than the segments it joins`,
+        );
+      }
+    }
+    s.caption?.lines.forEach((line, k) => {
+      if (graphemes(line) > PLAN_LIMITS.maxCaptionChars) {
+        errors.push(
+          `${at}.caption.lines.${k}: ${graphemes(line)} characters; keep lines to ${PLAN_LIMITS.maxCaptionChars} so captions stay inside the safe zone`,
+        );
+      }
+    });
+  });
+  const total = planDurationSec(plan);
+  if (total < PLAN_LIMITS.minSec || total > PLAN_LIMITS.maxSec) {
+    errors.push(
+      `total length ${total.toFixed(2)} s is outside ${PLAN_LIMITS.minSec}-${PLAN_LIMITS.maxSec} s`,
+    );
+  }
+  return errors;
+}
+
+/** Renderer caption look from the reference's StyleDNA; null means no captions. */
+export function captionStyleFor(captions: StyleDNA['captions']): CaptionStyle | null {
+  const fallback: CaptionStyle = {
+    preset: 'clean',
+    case: 'sentence',
+    position: 'lower',
+    highlightColor: '#f4c542',
+    animation: 'pop',
+  };
+  if (captions === 'unknown') return fallback;
+  if (!captions.enabled) return null;
+  const style = captions.style.toLowerCase();
+  const position = captions.position.toLowerCase();
+  const animation = captions.animation.toLowerCase();
+  return {
+    preset: style.includes('kinetic')
+      ? 'kinetic-bold'
+      : style.includes('box')
+        ? 'boxed'
+        : /subtle|minimal/.test(style)
+          ? 'subtle'
+          : 'clean',
+    case: captions.case,
+    position: /upper|top/.test(position)
+      ? 'upper'
+      : /center|middle/.test(position) && !/lower/.test(position)
+        ? 'center'
+        : 'lower',
+    highlightColor: captions.highlightColor ?? fallback.highlightColor,
+    animation: animation.includes('fade')
+      ? 'fade'
+      : animation.includes('slide')
+        ? 'slide'
+        : animation === 'none'
+          ? 'none'
+          : 'pop',
+  };
+}

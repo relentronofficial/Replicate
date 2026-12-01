@@ -1,15 +1,14 @@
 import { z } from 'zod';
 import { buildApp } from './app.js';
 
-const { HOST, PORT, STUB_STEP_MS } = z
+const { HOST, PORT } = z
   .object({
     HOST: z.string().default('0.0.0.0'),
-    STUB_STEP_MS: z.coerce.number().int().nonnegative().default(500),
     PORT: z.coerce.number().int().positive().default(8002),
   })
   .parse(process.env);
 
-const app = buildApp({ stepDelayMs: STUB_STEP_MS });
+const app = buildApp();
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => void app.close());
 }

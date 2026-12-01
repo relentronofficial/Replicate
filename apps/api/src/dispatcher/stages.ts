@@ -1,11 +1,13 @@
 import {
   aiCalls,
+  aiModels,
   assets,
   contentDnas,
   generations,
   projects,
   references,
   styleDnas,
+  users,
   type Database,
   type StoredFrame,
 } from '@replicut/db';
@@ -14,11 +16,16 @@ import { JobError } from '@replicut/queue';
 import {
   AnalyzeRefResult,
   AnalyzeSrcResult,
+  PlanResult,
+  RenderResult,
   StyleDNA,
+  captionStyleFor,
   type AiCallLog,
   type AnalyzeRefInput,
   type AnalyzeSrcInput,
   type JobType,
+  type PlanInput,
+  type RenderInput,
 } from '@replicut/schemas';
 import { and, eq } from 'drizzle-orm';
 import { fromGsUri, toGsUri, type ObjectStorage } from '../storage/object-storage.js';
@@ -26,8 +33,10 @@ import { fromGsUri, toGsUri, type ObjectStorage } from '../storage/object-storag
 export interface StageDeps {
   db: Database;
   storage: ObjectStorage;
-  /** Bucket for derived files: sampled frames, LUTs, renders. */
+  /** Bucket for derived files: sampled frames, LUTs. */
   assetsBucket: string;
+  /** Bucket for finished Reels. */
+  rendersBucket: string;
 }
 
 type Asset = typeof assets.$inferSelect;
@@ -244,10 +253,137 @@ export function analyzeSrcStage(deps: StageDeps): StageHooks {
   };
 }
 
-/** Hooks for every stage implemented so far; later roadmap tasks add the rest. */
+async function styleAndContent(db: DbOrTx, ctx: JobContext) {
+  const [style] = ctx.reference.styleDnaId
+    ? await db.select().from(styleDnas).where(eq(styleDnas.id, ctx.reference.styleDnaId))
+    : [];
+  const [content] = await db
+    .select()
+    .from(contentDnas)
+    .where(eq(contentDnas.assetId, ctx.sourceAsset.id));
+  if (!style || !content) {
+    throw new JobError({
+      code: 'ANALYSIS_MISSING',
+      message: 'StyleDNA or ContentDNA missing.',
+      retryable: false,
+    });
+  }
+  return { style, content };
+}
+
+/** plan: vision labels, story beats and the EditPlan (planner worker). */
+export function planStage(deps: StageDeps): StageHooks {
+  const { db } = deps;
+  const url = (frames: StoredFrame[]) =>
+    frames.map((f) => deps.storage.internalReadUrl(fromGsUri(f.gcsPath)));
+  return {
+    async prepare(job) {
+      const ctx = await loadContext(db, job);
+      const { style, content } = await styleAndContent(db, ctx);
+      const models = await db.select().from(aiModels).where(eq(aiModels.enabled, true));
+      const [user] = await db.select().from(users).where(eq(users.id, ctx.project.createdBy));
+      const input: PlanInput = {
+        styleDna: style.data,
+        contentDna: content.data,
+        referenceFrameUrls: url(style.frames),
+        sourceFrameUrls: url(content.frames),
+        models: models.map((m) => ({ role: m.role, priority: m.priority, modelId: m.modelId })),
+        captionScript: user?.captionScript ?? 'latn',
+        judgeStyle: !style.judged,
+      };
+      return { input };
+    },
+
+    async persist(tx, job, output) {
+      const result = parseResult(PlanResult, output, 'plan result');
+      const ctx = await loadContext(tx, job);
+      const { style, content } = await styleAndContent(tx, ctx);
+      await tx
+        .update(generations)
+        .set({ editPlan: result.editPlan })
+        .where(eq(generations.id, job.generationId));
+      if (!style.judged && result.aiCalls.some((c) => c.role === 'vision' && c.ok)) {
+        await tx
+          .update(styleDnas)
+          .set({ data: result.styleDna, judged: true })
+          .where(eq(styleDnas.id, style.id));
+      }
+      if (content.data.beats.length === 0 && result.contentDna.beats.length > 0) {
+        await tx
+          .update(contentDnas)
+          .set({ data: result.contentDna })
+          .where(eq(contentDnas.id, content.id));
+      }
+      await recordAiCalls(tx, job.generationId, result.aiCalls);
+    },
+  };
+}
+
+/** render: FFmpeg render of the EditPlan to the renders bucket (render worker). */
+export function renderStage(deps: StageDeps): StageHooks {
+  const { db } = deps;
+  const outputKey = (ctx: JobContext) => `${ctx.project.workspaceId}/${ctx.generation.id}.mp4`;
+  return {
+    async prepare(job) {
+      const ctx = await loadContext(db, job);
+      const plan = ctx.generation.editPlan;
+      if (!plan)
+        throw new JobError({
+          code: 'PLAN_MISSING',
+          message: 'No EditPlan to render.',
+          retryable: false,
+        });
+      const { style, content } = await styleAndContent(db, ctx);
+      const lut = plan.color?.lut3d;
+      const upload = await deps.storage.createResumableUpload(
+        { bucket: deps.rendersBucket, key: outputKey(ctx) },
+        { contentType: 'video/mp4', ttlSec: 60 * 60 },
+      );
+      const input: RenderInput = {
+        // Only the source and its derived files: the reference never reaches the renderer.
+        sourceUrl: deps.storage.internalReadUrl(fromGsUri(ctx.sourceAsset.gcsPath)),
+        editPlan: plan,
+        faceTrack: content.data.faceTrack ?? [],
+        lutUrl: lut ? deps.storage.internalReadUrl(fromGsUri(lut)) : null,
+        musicUrl: null,
+        captionStyle: captionStyleFor(style.data.captions),
+        outputUploadUrl: upload.uploadUrl,
+      };
+      return { input };
+    },
+
+    async persist(tx, job, output) {
+      const result = parseResult(RenderResult, output, 'render result');
+      const ctx = await loadContext(tx, job);
+      const [asset] = await tx
+        .insert(assets)
+        .values({
+          workspaceId: ctx.project.workspaceId,
+          kind: 'render',
+          gcsPath: toGsUri({ bucket: deps.rendersBucket, key: outputKey(ctx) }),
+          bytes: result.bytes,
+          durationSec: result.durationSec,
+          width: result.width,
+          height: result.height,
+          fps: result.fps,
+          status: 'ready',
+        })
+        .returning();
+      if (!asset) throw new Error('insert render asset returned no row');
+      await tx
+        .update(generations)
+        .set({ outputAssetId: asset.id })
+        .where(eq(generations.id, job.generationId));
+    },
+  };
+}
+
+/** Hooks for every pipeline stage. */
 export function stageHooks(deps: StageDeps): Partial<Record<JobType, StageHooks>> {
   return {
     analyze_ref: analyzeRefStage(deps),
     analyze_src: analyzeSrcStage(deps),
+    plan: planStage(deps),
+    render: renderStage(deps),
   };
 }

@@ -20,7 +20,7 @@ export interface ObjectStorage {
   /** Starts a resumable upload session; the api never sees the bytes (PRD UP-1). */
   createResumableUpload(
     ref: ObjectRef,
-    opts: { contentType: string; bytes: number; ttlSec: number },
+    opts: { contentType: string; bytes?: number; ttlSec: number },
   ): Promise<ResumableUpload>;
   /** Size in bytes, or null when the object does not exist (e.g. upload not finished). */
   size(ref: ObjectRef): Promise<number | null>;

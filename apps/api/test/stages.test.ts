@@ -101,6 +101,12 @@ async function project(referenceSha: string) {
 }
 
 const ok: JobHandler = async () => ({});
+const deps = () => ({
+  db: handle.db,
+  storage,
+  assetsBucket: ASSETS,
+  rendersBucket: 'replicut-renders',
+});
 
 const analyzeSrcOk: JobHandler = async () => {
   const result: AnalyzeSrcResult = { contentDna: contentFixture, frames: [] };
@@ -112,7 +118,12 @@ function dispatcher(analyzeRef: JobHandler, analyzeSrc: JobHandler = analyzeSrcO
     queue,
     pipeline,
     { analyze_ref: analyzeRef, analyze_src: analyzeSrc, plan: ok, render: ok },
-    { hooks: stageHooks({ db: handle.db, storage, assetsBucket: ASSETS }) },
+    {
+      hooks: {
+        analyze_ref: stageHooks(deps()).analyze_ref,
+        analyze_src: stageHooks(deps()).analyze_src,
+      },
+    },
   );
 }
 

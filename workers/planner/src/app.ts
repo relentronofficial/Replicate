@@ -1,9 +1,9 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { registerStubJob } from './stub-job.js';
+import { envProvider, registerPlanJob, type ProviderFactory } from './plan-job.js';
 
-export function buildApp(opts: { stepDelayMs?: number } = {}): FastifyInstance {
-  const app = Fastify({ logger: process.env['NODE_ENV'] !== 'test' });
+export function buildApp(opts: { providerFactory?: ProviderFactory } = {}): FastifyInstance {
+  const app = Fastify({ logger: process.env['NODE_ENV'] !== 'test', bodyLimit: 20 * 1024 * 1024 });
   app.get('/healthz', async () => ({ status: 'ok', service: 'planner' }));
-  registerStubJob(app, 'plan', ['mapping_style', 'writing_plan'], opts.stepDelayMs ?? 500);
+  registerPlanJob(app, opts.providerFactory ?? envProvider);
   return app;
 }

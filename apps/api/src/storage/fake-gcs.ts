@@ -33,7 +33,7 @@ export class FakeGcsStorage implements ObjectStorage {
 
   async createResumableUpload(
     ref: ObjectRef,
-    opts: { contentType: string; bytes: number; ttlSec: number },
+    opts: { contentType: string; bytes?: number; ttlSec: number },
   ): Promise<ResumableUpload> {
     const url = new URL(
       `${this.opts.internalUrl}/upload/storage/v1/b/${encodeURIComponent(ref.bucket)}/o`,
@@ -45,7 +45,7 @@ export class FakeGcsStorage implements ObjectStorage {
       headers: {
         'content-type': 'application/json',
         'x-upload-content-type': opts.contentType,
-        'x-upload-content-length': String(opts.bytes),
+        ...(opts.bytes === undefined ? {} : { 'x-upload-content-length': String(opts.bytes) }),
       },
       body: JSON.stringify({ name: ref.key, contentType: opts.contentType }),
     });

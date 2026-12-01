@@ -16,6 +16,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@replicut/ai": "workspace:*",
     "@replicut/schemas": "workspace:*",
     "fastify": "^5.12.8",
     "zod": "^4.6.7"
@@ -26,5 +27,11 @@
     "eslint": "^10.16.0",
     "typescript": "5.9.3",
     "vitest": "^5.1.2"
+  },
+  "exports": {
+    "./app": {
+      "types": "./dist/app.d.ts",
+      "default": "./dist/app.js"
+    }
   }
 }

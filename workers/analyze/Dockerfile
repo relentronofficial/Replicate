@@ -17,7 +17,8 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --create-home --uid 10001 app
 COPY --from=build /app/.venv /app/.venv
-ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
+# numba (librosa) caches compiled code; the venv is read-only for the app user.
+ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 NUMBA_CACHE_DIR=/tmp/numba-cache
 USER app
 EXPOSE 8001
 CMD ["uvicorn", "replicut_analyze.app:app", "--host", "0.0.0.0", "--port", "8001"]

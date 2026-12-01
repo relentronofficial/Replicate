@@ -26,7 +26,10 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@replicut/ai": "workspace:*",
     "@replicut/config": "workspace:*",
+    "@replicut/planner": "workspace:*",
+    "@replicut/render": "workspace:*",
     "@testcontainers/postgresql": "^12.2.2",
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",

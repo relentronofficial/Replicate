@@ -79,6 +79,7 @@ services:
       RENDER_URL: http://render:8003
       STORAGE_URL: http://storage:4443
       ASSETS_BUCKET: replicut-assets
+      RENDERS_BUCKET: replicut-renders
     depends_on:
       migrate: { condition: service_completed_successfully }
       analyze: { condition: service_healthy }
@@ -133,6 +134,8 @@ services:
     build: { context: ., dockerfile: docker/node.Dockerfile, target: planner }
     environment:
       PORT: '8002'
+      # Without a key the planner runs offline: no model calls, deterministic labels and plan.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
     ports: ['8002:8002']
     healthcheck:
       <<: *node-healthcheck

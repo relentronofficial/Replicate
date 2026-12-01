@@ -77,10 +77,7 @@ export async function runRender(input: RenderInput, report: Report): Promise<Ren
   }
 }
 
-export function registerRenderJob(
-  app: FastifyInstance,
-  stub: (deliveryProgressUrl: string) => Promise<boolean>,
-): void {
+export function registerRenderJob(app: FastifyInstance): void {
   app.post('/internal/jobs/:type', async (req, reply) => {
     const fail = (status: number, code: string, message: string, retryable: boolean) =>
       reply.code(status).send({ code, message: message.slice(0, 500), retryable });
@@ -91,12 +88,6 @@ export function registerRenderJob(
       delivery.data.type !== 'render'
     ) {
       return fail(404, 'UNKNOWN_JOB', 'This worker handles render jobs.', false);
-    }
-    // Until the planner produces plans (roadmap task 12), an empty input runs the stub.
-    if (Object.keys(delivery.data.input).length === 0) {
-      return (await stub(delivery.data.progressUrl))
-        ? { status: 'ok' }
-        : fail(409, 'JOB_NOT_RUNNING', 'Job was taken back.', false);
     }
     const input = RenderInput.safeParse(delivery.data.input);
     if (!input.success) {

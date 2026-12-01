@@ -126,12 +126,12 @@ Captions in Latin Tanglish, Tamil script and mixed, with keyword highlight and t
 
 ### 12. Edit Planner and validator
 
-Planner worker: reasoning-role prompt maps StyleDNA onto ContentDNA beats and returns EditPlan JSON; code validator enforces PRD 7.4 rules (segments within source bounds, non-overlapping, total 7–90 s, captions in safe zone, known effect types, intensity 0–1). Replace stub workers so analyze → plan → render runs for real through the job queue.
+Planner worker: reasoning-role prompt maps StyleDNA onto ContentDNA beats and returns EditPlan JSON; code validator enforces PRD 7.4 rules (segments within source bounds, non-overlapping, total 7–90 s, captions in safe zone, known effect types, intensity 0–1). Replace stub workers so analyze → plan → render runs for real through the job queue. Implemented: the validator is `validatePlan` in `@replicut/schemas`; the planner runs the vision and labelling passes, then the reasoning model with the validator as an extra check. Without `OPENROUTER_API_KEY` it uses a deterministic planner (silence and filler cuts, shots at the reference pace, captions from the transcript, effects on beats, transitions by share). The PL-2 test runs on that planner.
 
-- [ ] Validator unit tests: one failing fixture per rule, each rejected with a specific error.
-- [ ] With recorded AI fixtures, a fixture project runs analyze → plan → render to a valid MP4 in an integration test.
-- [ ] An invalid model plan is retried with the validator errors, then falls back to the next model; after that the generation fails with `PLAN_INVALID`.
-- [ ] Effects in the plan land on the matching beat (PL-2): test asserts a hook-beat effect falls within the source's hook segment.
+- [x] Validator unit tests: one failing fixture per rule, each rejected with a specific error.
+- [x] With recorded AI fixtures, a fixture project runs analyze → plan → render to a valid MP4 in an integration test.
+- [x] An invalid model plan is retried with the validator errors, then falls back to the next model; after that the generation fails with `PLAN_INVALID`.
+- [x] Effects in the plan land on the matching beat (PL-2): test asserts a hook-beat effect falls within the source's hook segment.
 
 ## Phase 7: Product UI (PRD 16.3 step 8, MVP subset)
 

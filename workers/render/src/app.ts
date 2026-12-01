@@ -4,7 +4,6 @@ import type { Toolchain } from './toolchain.js';
 
 export interface AppDeps {
   probeToolchain: () => Promise<Toolchain>;
-  stepDelayMs?: number;
 }
 
 export function buildApp(deps: AppDeps): FastifyInstance {
@@ -20,17 +19,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
   });
 
-  registerRenderJob(app, async (progressUrl) => {
-    for (const [i, step] of ['cutting', 'encoding'].entries()) {
-      await new Promise((r) => setTimeout(r, deps.stepDelayMs ?? 500));
-      const res = await fetch(progressUrl, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ step, pct: (i + 1) * 50 }),
-      });
-      if (!res.ok) return false;
-    }
-    return true;
-  });
+  registerRenderJob(app);
   return app;
 }

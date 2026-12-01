@@ -45,9 +45,11 @@ grep -q 'Noto Sans Tamil' <<<"$fonts" || fail "Noto Sans Tamil missing"
 echo "==> upload: browser -> storage, then validate"
 wid=01936b2a-0000-7000-8000-000000000002
 clip=$(mktemp)
-# Generate a 2 s clip with the render image's ffmpeg (fragmented MP4 so it can stream to stdout).
-docker compose exec -T render ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=2 \
-  -c:v libx264 -pix_fmt yuv420p -movflags frag_keyframe+empty_moov -f mp4 pipe:1 >"$clip"
+# Generate a 10 s clip with the render image's ffmpeg (fragmented MP4 so it can stream to stdout).
+# It becomes the project's source below, and a Reel needs at least 7 s.
+docker compose exec -T render ffmpeg -v error -f lavfi -i testsrc2=size=640x360:rate=30:duration=10 \
+  -f lavfi -i sine=frequency=300:duration=10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac \
+  -shortest -movflags frag_keyframe+empty_moov -f mp4 pipe:1 >"$clip"
 bytes=$(wc -c <"$clip")
 created=$(curl -fsS --noproxy '*' -X POST "http://localhost:4000/v1/workspaces/$wid/uploads" \
   -H 'content-type: application/json' \
@@ -66,8 +68,9 @@ echo "==> generation: project -> pipeline -> SSE"
 upload_ready() { # kind -> asset id of a ready 2 s clip
   local kind=$1 clip id url
   clip=$(mktemp)
-  docker compose exec -T render ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=2 \
-    -c:v libx264 -pix_fmt yuv420p -movflags frag_keyframe+empty_moov -f mp4 pipe:1 >"$clip"
+  docker compose exec -T render ffmpeg -v error -f lavfi -i testsrc2=size=640x360:rate=30:duration=10 \
+    -f lavfi -i sine=frequency=300:duration=10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac \
+    -shortest -movflags frag_keyframe+empty_moov -f mp4 pipe:1 >"$clip"
   local created
   created=$(curl -fsS --noproxy '*' -X POST "http://localhost:4000/v1/workspaces/$wid/uploads" \
     -H 'content-type: application/json' \
@@ -90,7 +93,7 @@ generation_id=$(node -pe 'JSON.parse(require("fs").readFileSync(0)).id' <<<"$gen
 # The stream ends by itself after the terminal event.
 stream=$(curl -sS --noproxy '*' -N --max-time 90 "http://localhost:4000/v1/workspaces/$wid/generations/$generation_id/events") \
   || fail "SSE stream did not end"
-for step in queued detecting_cuts measuring_color finding_faces sampling_frames writing_plan encoding; do
+for step in queued detecting_cuts measuring_color finding_faces sampling_frames writing_plan cutting uploading; do
   grep -q "\"step\":\"$step\"" <<<"$stream" || fail "SSE stream missed step $step"
 done
 grep -q '^event: completed' <<<"$stream" || fail "SSE stream did not end with completed: $stream"
@@ -98,6 +101,10 @@ status=$(curl -fsS --noproxy '*' "http://localhost:4000/v1/workspaces/$wid/gener
 grep -q '"status":"completed"' <<<"$status" || fail "generation not completed: $status"
 dna=$(docker compose exec -T postgres psql -U replicut -tAc "select count(*) from style_dnas where jsonb_typeof(data->'editing') = 'object'")
 [[ "$dna" -ge 1 ]] || fail "no measured StyleDNA stored"
+reel=$(docker compose exec -T postgres psql -U replicut -tAc \
+  "select a.width || 'x' || a.height || ' ' || a.bytes from generations g join assets a on a.id = g.output_asset_id where g.id = '$generation_id'")
+[[ "$reel" == 1080x1920* ]] || fail "no 1080x1920 Reel stored for the generation: '$reel'"
+echo "    ok Reel rendered: $reel bytes"
 echo "    ok generation $generation_id completed via analyze -> planner -> render"
 
 echo "==> api survives a database outage"

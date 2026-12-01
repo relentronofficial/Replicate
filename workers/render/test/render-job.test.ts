@@ -53,8 +53,7 @@ beforeAll(async () => {
 
 afterAll(() => server.close());
 
-const app = () =>
-  buildApp({ probeToolchain: async () => ({ ffmpeg: '7', fonts: [] }), stepDelayMs: 0 });
+const app = () => buildApp({ probeToolchain: async () => ({ ffmpeg: '7', fonts: [] }) });
 
 function delivery(src: string) {
   return {

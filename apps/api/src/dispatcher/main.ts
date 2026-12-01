@@ -18,14 +18,17 @@ const env = z
     CONCURRENCY: z.coerce.number().int().positive().default(4),
     STORAGE_URL: z.url().default('http://localhost:4443'),
     ASSETS_BUCKET: z.string().min(3).default('replicut-assets'),
+    RENDERS_BUCKET: z.string().min(3).default('replicut-renders'),
   })
   .parse(process.env);
 
 const { db, pool } = createDb(env.DATABASE_URL, env.CONCURRENCY + 2);
 const queue = new JobQueue(db);
 const pipeline = new Pipeline(db, queue);
+// Render upload sessions are used by the render worker inside the stack: internal URLs.
 const storage = new FakeGcsStorage({ internalUrl: env.STORAGE_URL, publicUrl: env.STORAGE_URL });
 await storage.ensureBucket(env.ASSETS_BUCKET);
+await storage.ensureBucket(env.RENDERS_BUCKET);
 const app = buildDispatcherApp(queue);
 
 const handler = (workerUrl: string, timeoutMin: number) =>
@@ -44,7 +47,12 @@ const dispatcher = new Dispatcher(
   {
     concurrency: env.CONCURRENCY,
     log: (msg, data) => app.log.info(data ?? {}, msg),
-    hooks: stageHooks({ db, storage, assetsBucket: env.ASSETS_BUCKET }),
+    hooks: stageHooks({
+      db,
+      storage,
+      assetsBucket: env.ASSETS_BUCKET,
+      rendersBucket: env.RENDERS_BUCKET,
+    }),
   },
 );
 
