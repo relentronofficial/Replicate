@@ -1,0 +1,91 @@
+name: Model evaluation
+
+# Manual: Actions -> Model evaluation -> Run workflow. Needs the repository secret
+# OPENROUTER_API_KEY. Spends OpenRouter credit, so it never runs on pushes or PRs.
+on:
+  workflow_dispatch:
+    inputs:
+      whisper_models:
+        description: faster-whisper sizes to compare (space separated)
+        default: small large-v3
+      whisper_language:
+        description: Whisper language (ta, en, or empty to detect)
+        default: ''
+      openrouter_models:
+        description: OpenRouter model IDs that accept audio (confirm on openrouter.ai/models)
+        default: google/gemini-2.5-flash
+      dataset:
+        description: Directory of <name>.wav + <name>.json labelled clips
+        default: workers/analyze/tests/fixtures
+      run_planner:
+        description: Also run the golden pairs through the stack with the key
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  asr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          working-directory: workers/analyze
+      - name: Install
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libegl1 libgles2
+          uv sync --locked --directory workers/analyze
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-eval-${{ inputs.whisper_models }}
+      - name: Compare Whisper and OpenRouter
+        working-directory: workers/analyze
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          lang=()
+          [ -n "${{ inputs.whisper_language }}" ] && lang=(--language "${{ inputs.whisper_language }}")
+          uv run python -m replicut_analyze.eval.asr_eval \
+            --data "$GITHUB_WORKSPACE/${{ inputs.dataset }}" \
+            --whisper ${{ inputs.whisper_models }} "${lang[@]}" \
+            --openrouter ${{ inputs.openrouter_models }} \
+            --out "$GITHUB_WORKSPACE/asr-report.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asr-report
+          path: asr-report.json
+
+  planner:
+    if: ${{ inputs.run_planner }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Start the stack with the key
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          ASR_PROVIDER: none
+        run: docker compose up -d --build --wait
+      - name: Golden pairs (plan validity, latency, AI cost)
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          node scripts/golden.mjs
+          node -e "const r=require('./tests/golden/report.json');console.table(r.pairs)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Model calls made
+        if: always()
+        run: |
+          docker compose exec -T postgres psql -U replicut -c \
+            "select model_id, prompt_ref, count(*) calls, sum(case when ok then 1 else 0 end) ok, round(sum(cost_usd)::numeric, 4) usd, round(avg(latency_ms)) avg_ms from ai_calls group by 1, 2 order by 1, 2" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: golden-report
+          path: tests/golden/report.json
