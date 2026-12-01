@@ -1,0 +1,62 @@
+# syntax=docker/dockerfile:1
+# Multi-stage build for every Node service in the monorepo (PRD 11.4).
+# Build context: repository root. Pick a service with --target (api, planner, render, web, migrate).
+
+ARG NODE_IMAGE=node:22-trixie-slim
+
+FROM ${NODE_IMAGE} AS base
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+WORKDIR /repo
+
+# ---- install + build -------------------------------------------------------
+FROM base AS build
+COPY . .
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
+RUN pnpm turbo run build --filter=@replicut/api --filter=@replicut/planner --filter=@replicut/render --filter=@replicut/db --filter=@replicut/web
+# Self-contained production installs per service (workspace deps copied, dev deps dropped).
+RUN for pkg in api planner render db; do \
+      pnpm --filter "@replicut/$pkg" deploy --prod --legacy "/out/$pkg"; \
+    done
+
+# ---- runtime base ----------------------------------------------------------
+FROM ${NODE_IMAGE} AS runtime
+ENV NODE_ENV=production
+WORKDIR /app
+
+FROM runtime AS migrate
+COPY --from=build /out/db .
+USER node
+# Forward-only migrations, then the idempotent seed (PRD 8.2).
+CMD ["sh", "-c", "node dist/cli/migrate.js && node dist/cli/seed.js"]
+
+FROM runtime AS api
+COPY --from=build /out/api .
+USER node
+EXPOSE 4000
+CMD ["node", "dist/server.js"]
+
+FROM runtime AS planner
+COPY --from=build /out/planner .
+USER node
+EXPOSE 8002
+CMD ["node", "dist/server.js"]
+
+FROM runtime AS render
+# FFmpeg 7 (Debian trixie ships 7.1) and Noto Sans Tamil for correct Tamil caption shaping.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-noto-core \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=build /out/render .
+USER node
+EXPOSE 8003
+CMD ["node", "dist/server.js"]
+
+FROM runtime AS web
+ENV HOSTNAME=0.0.0.0 PORT=3000
+COPY --from=build /repo/apps/web/.next/standalone ./
+COPY --from=build /repo/apps/web/.next/static ./apps/web/.next/static
+COPY --from=build /repo/apps/web/public ./apps/web/public
+USER node
+EXPOSE 3000
+CMD ["node", "apps/web/server.js"]

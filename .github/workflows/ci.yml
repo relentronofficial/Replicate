@@ -52,3 +52,13 @@ jobs:
       # packages/db tests start Postgres 16 with Testcontainers (Docker is available on ubuntu-latest).
       - name: Test
         run: pnpm test
+
+  # Builds every image and runs the local stack end to end (roadmap task 4).
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Smoke-test docker compose
+        run: scripts/compose-smoke.sh

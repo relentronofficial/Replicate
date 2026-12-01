@@ -43,11 +43,11 @@ Drizzle schema and migrations for the MVP subset of PRD 8.1: `users`, `workspace
 
 `docker-compose.yml` with Postgres 16, fake-gcs-server, and hello-world `api` (Fastify), `web` (Next.js), `analyze` (FastAPI), `planner` and `render` (Node). Multi-stage Dockerfiles per PRD 11.4. A one-shot migrate + seed service.
 
-- [ ] `docker compose up` brings every service to healthy; `/healthz` returns 200 on api and each worker; `/readyz` on api pings the DB.
-- [ ] The web app loads at `http://localhost:3000` and shows the api health status.
-- [ ] Migrations and seed run automatically on first start.
-- [ ] The render image contains FFmpeg 7 and Noto Sans Tamil (`ffmpeg -version` and `fc-list | grep "Noto Sans Tamil"` succeed in the container).
-- [ ] README section "Run locally" documents the commands; works from a clean clone.
+- [x] `docker compose up` brings every service to healthy; `/healthz` returns 200 on api and each worker; `/readyz` on api pings the DB.
+- [x] The web app loads at `http://localhost:3000` and shows the api health status.
+- [x] Migrations and seed run automatically on first start.
+- [x] The render image contains FFmpeg 7 and Noto Sans Tamil (`ffmpeg -version` and `fc-list | grep "Noto Sans Tamil"` succeed in the container).
+- [x] README section "Run locally" documents the commands; works from a clean clone.
 
 ## Phase 3: Upload and pipeline (PRD 16.3 step 3, without auth)
 

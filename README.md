@@ -2,6 +2,30 @@
 
 Reference-to-Reel AI editor. See [`CLAUDE.md`](CLAUDE.md) for scope and rules, [`docs/ROADMAP.md`](docs/ROADMAP.md) for the build plan, and [`docs/Replicut-Technical-PRD.md`](docs/Replicut-Technical-PRD.md) for the full spec.
 
+## Run locally
+
+Requires Docker with Compose v2.
+
+```bash
+docker compose up --build
+```
+
+This starts Postgres 16, fake-gcs-server (local Cloud Storage), the api, the web app and the three workers. On first start a one-shot `migrate` service applies the migrations and seeds the local user and workspace.
+
+| Service  | URL                   | Health check                                |
+| -------- | --------------------- | ------------------------------------------- |
+| web      | http://localhost:3000 | `/healthz`                                  |
+| api      | http://localhost:4000 | `/healthz`, `/readyz` (checks the database) |
+| analyze  | http://localhost:8001 | `/healthz`                                  |
+| planner  | http://localhost:8002 | `/healthz`                                  |
+| render   | http://localhost:8003 | `/healthz` (checks FFmpeg and fonts)        |
+| storage  | http://localhost:4443 | fake-gcs-server                             |
+| postgres | localhost:5432        | user, password and database: `replicut`     |
+
+Open http://localhost:3000 to see the api and database status. `docker compose down -v` stops the stack and deletes its data.
+
+`scripts/compose-smoke.sh` builds the stack, checks every service and tears it down; CI runs it on every pull request.
+
 ## Development
 
 Requires Node 22, pnpm 10, [uv](https://docs.astral.sh/uv/) and Docker (database tests start Postgres 16 with Testcontainers).

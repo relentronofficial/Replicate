@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Brings up the local stack and checks roadmap task 4's acceptance tests.
+# Usage: scripts/compose-smoke.sh            (build images, then check)
+#        SKIP_BUILD=1 scripts/compose-smoke.sh (use images already built)
+#        KEEP_UP=1 ...                        (leave the stack running afterwards)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+fail() { echo "FAIL: $*" >&2; docker compose ps -a >&2; docker compose logs --tail 30 >&2; exit 1; }
+get() { curl -fsS --noproxy '*' --max-time 5 "http://localhost:$1"; }
+
+build_flag=--build
+[[ "${SKIP_BUILD:-}" == 1 ]] && build_flag=--no-build
+[[ "${KEEP_UP:-}" == 1 ]] || trap 'docker compose down -v >/dev/null 2>&1' EXIT
+
+echo "==> starting stack"
+docker compose up -d "$build_flag" --wait || fail "stack did not become healthy"
+
+echo "==> migrate + seed ran"
+[[ "$(docker compose ps -a migrate --format '{{.State}} {{.ExitCode}}')" == "exited 0" ]] || fail "migrate did not exit 0"
+seeded=$(docker compose exec -T postgres psql -U replicut -tAc 'select count(*) from workspaces')
+[[ "$seeded" == 1 ]] || fail "expected 1 seeded workspace, got $seeded"
+
+echo "==> health endpoints"
+for path in 4000/healthz 4000/readyz 8001/healthz 8002/healthz 8003/healthz 3000/healthz; do
+  get "$path" >/dev/null || fail "GET :$path"
+  echo "    ok :$path"
+done
+
+echo "==> web shows api status"
+page=$(get 3000/)
+grep -q 'status-api">ok' <<<"$page" || fail "web page does not show api ok"
+grep -q 'status-database">ok' <<<"$page" || fail "web page does not show database ok"
+
+echo "==> render toolchain"
+# Capture before matching: grep -q exits early, and under pipefail the writer's SIGPIPE would fail.
+ffmpeg_version=$(docker compose exec -T render ffmpeg -hide_banner -version)
+grep -q '^ffmpeg version 7\.' <<<"$ffmpeg_version" || fail "render image does not have FFmpeg 7"
+fonts=$(docker compose exec -T render fc-list)
+grep -q 'Noto Sans Tamil' <<<"$fonts" || fail "Noto Sans Tamil missing"
+
+echo "==> api survives a database outage"
+docker compose stop -t 2 postgres >/dev/null
+code=$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' --max-time 5 http://localhost:4000/readyz || true)
+[[ "$code" == 503 ]] || fail "expected /readyz 503 with postgres down, got $code"
+docker compose start postgres >/dev/null
+for _ in $(seq 1 30); do get 4000/readyz >/dev/null 2>&1 && break; sleep 1; done
+get 4000/readyz >/dev/null || fail "/readyz did not recover after postgres restarted"
+
+echo "PASS"
