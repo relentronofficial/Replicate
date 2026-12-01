@@ -48,6 +48,12 @@ def test_full_reference_analysis_validates_against_style_dna(cuts_clip: Path) ->
     assert result.lut_cube is not None and "LUT_3D_SIZE 17" in result.lut_cube
 
 
+def test_steady_tone_has_no_tempo() -> None:
+    t = np.arange(22050 * 5) / 22050
+    tone = (0.5 * np.sin(2 * np.pi * 880 * t)).astype(np.float32)
+    assert audio.rhythm(tone, 22050) is None
+
+
 def test_beat_synced_when_cuts_land_on_beats() -> None:
     beats = [i * 0.5 for i in range(20)]
     assert audio.beat_synced([1.0, 2.0, 3.5, 5.0], beats)

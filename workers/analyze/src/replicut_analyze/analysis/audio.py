@@ -30,6 +30,8 @@ def rhythm(samples: npt.NDArray[np.float32], sample_rate: int) -> Rhythm | None:
         bpm = 60.0 / period
     else:
         bpm = float(np.atleast_1d(tempo)[0])
+    if len(beats) < 2 or not np.isfinite(bpm) or bpm <= 0:
+        return None  # sound but no pulse (speech, a drone): tempo is unknown
     rms = float(np.sqrt(np.mean(samples.astype(np.float64) ** 2)))
     rms_db = 20 * np.log10(max(rms, 1e-9))
     energy = "high" if rms_db > -14 else "medium" if rms_db > -24 else "low"

@@ -66,8 +66,19 @@ def _reporter(progress_url: str) -> Callable[[str, int], None]:
     return report
 
 
+class BadInput(Exception):
+    """The job input does not match its schema (a dispatcher bug; not retried)."""
+
+
+def _input[T: BaseModel](model: type[T], value: dict[str, object]) -> T:
+    try:
+        return model.model_validate(value)
+    except ValidationError as err:
+        raise BadInput(str(err)[:300]) from err
+
+
 def _analyze_ref(delivery: JobDelivery, report: Callable[[str, int], None]) -> BaseModel:
-    job_input = AnalyzeRefInput.model_validate(delivery.input)
+    job_input = _input(AnalyzeRefInput, delivery.input)
     with media.temp_dir() as tmp:
         report("downloading", 2)
         path = media.download(str(job_input.mediaUrl), Path(tmp))
@@ -82,7 +93,7 @@ def _analyze_ref(delivery: JobDelivery, report: Callable[[str, int], None]) -> B
 
 
 def _analyze_src(delivery: JobDelivery, report: Callable[[str, int], None]) -> BaseModel:
-    job_input = AnalyzeSrcInput.model_validate(delivery.input)
+    job_input = _input(AnalyzeSrcInput, delivery.input)
     with media.temp_dir() as tmp:
         report("downloading", 2)
         path = media.download(str(job_input.mediaUrl), Path(tmp))
@@ -123,8 +134,8 @@ def run_job(job_type: str, body: dict[str, object]) -> dict[str, object] | JSONR
         result = handler(delivery, _reporter(str(delivery.progressUrl)))
     except JobTakenBack:
         return _failure(409, "JOB_NOT_RUNNING", "Job was taken back.", retryable=False)
-    except ValidationError:
-        return _failure(422, "BAD_INPUT", "The job input is invalid.", retryable=False)
+    except BadInput as err:
+        return _failure(422, "BAD_INPUT", f"The job input is invalid: {err}", retryable=False)
     except (urllib.error.URLError, OSError) as err:
         return _failure(503, "MEDIA_UNAVAILABLE", str(err)[:200], retryable=True)
     except Exception as err:  # noqa: BLE001 - any analysis crash is reported, then retried
