@@ -39,6 +39,26 @@ grep -q '^ffmpeg version 7\.' <<<"$ffmpeg_version" || fail "render image does no
 fonts=$(docker compose exec -T render fc-list)
 grep -q 'Noto Sans Tamil' <<<"$fonts" || fail "Noto Sans Tamil missing"
 
+echo "==> upload: browser -> storage, then validate"
+wid=01936b2a-0000-7000-8000-000000000002
+clip=$(mktemp)
+# Generate a 2 s clip with the render image's ffmpeg (fragmented MP4 so it can stream to stdout).
+docker compose exec -T render ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=2 \
+  -c:v libx264 -pix_fmt yuv420p -movflags frag_keyframe+empty_moov -f mp4 pipe:1 >"$clip"
+bytes=$(wc -c <"$clip")
+created=$(curl -fsS --noproxy '*' -X POST "http://localhost:4000/v1/workspaces/$wid/uploads" \
+  -H 'content-type: application/json' \
+  -d "{\"kind\":\"source\",\"filename\":\"clip.mp4\",\"bytes\":$bytes,\"mime\":\"video/mp4\",\"attestation\":true}") \
+  || fail "POST uploads"
+asset_id=$(node -pe 'JSON.parse(require("fs").readFileSync(0)).assetId' <<<"$created")
+upload_url=$(node -pe 'JSON.parse(require("fs").readFileSync(0)).uploadUrl' <<<"$created")
+curl -fsS --noproxy '*' -X PUT --data-binary "@$clip" "$upload_url" >/dev/null || fail "PUT to storage"
+rm -f "$clip"
+completed=$(curl -fsS --noproxy '*' -X POST "http://localhost:4000/v1/workspaces/$wid/assets/$asset_id/complete") \
+  || fail "complete upload"
+grep -q '"status":"ready"' <<<"$completed" || fail "upload not ready: $completed"
+echo "    ok asset $asset_id ready"
+
 echo "==> api survives a database outage"
 docker compose stop -t 2 postgres >/dev/null
 code=$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' --max-time 5 http://localhost:4000/readyz || true)

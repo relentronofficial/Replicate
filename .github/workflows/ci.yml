@@ -25,6 +25,9 @@ jobs:
         with:
           working-directory: workers/analyze
 
+      - name: Install ffmpeg (api upload tests)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Install
         run: |
           pnpm install --frozen-lockfile

@@ -51,6 +51,9 @@ services:
     environment:
       DATABASE_URL: postgres://replicut:replicut@postgres:5432/replicut
       PORT: '4000'
+      STORAGE_URL: http://storage:4443
+      STORAGE_PUBLIC_URL: http://localhost:4443
+      UPLOADS_BUCKET: replicut-uploads
     ports: ['4000:4000']
     depends_on:
       migrate: { condition: service_completed_successfully }

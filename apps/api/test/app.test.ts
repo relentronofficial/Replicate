@@ -53,6 +53,9 @@ describe('config', () => {
       DATABASE_URL: 'postgres://u:p@db:5432/x',
       PORT: 4100,
       HOST: '0.0.0.0',
+      STORAGE_URL: 'http://localhost:4443',
+      STORAGE_PUBLIC_URL: 'http://localhost:4443',
+      UPLOADS_BUCKET: 'replicut-uploads',
     });
   });
 

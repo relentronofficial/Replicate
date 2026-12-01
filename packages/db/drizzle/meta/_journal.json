@@ -8,6 +8,13 @@
       "when": 1796130717636,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796132797277,
+      "tag": "0001_asset_rejection_code",
+      "breakpoints": true
     }
   ]
 }

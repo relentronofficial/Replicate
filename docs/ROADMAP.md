@@ -53,13 +53,13 @@ Drizzle schema and migrations for the MVP subset of PRD 8.1: `users`, `workspace
 
 ### 5. Upload and validation
 
-API endpoints `POST /v1/workspaces/:wid/uploads` (signed resumable URL against fake-gcs-server), `POST …/assets/:id/complete` (ffprobe validation, SHA-256 + perceptual hash), `GET …/assets/:id`. Upload attestation stored with timestamp (LEG-1). Errors as problem+json with stable codes.
+API endpoints `POST /v1/workspaces/:wid/uploads` (signed resumable URL against fake-gcs-server), `POST …/assets/:id/complete` (ffprobe validation, SHA-256 + perceptual hash), `GET …/assets/:id`. Upload attestation stored with timestamp (LEG-1). Errors as problem+json with stable codes. Locally the upload and read URLs are fake-gcs-server URLs without signatures; the Cloud Storage adapter (deferred) signs them.
 
-- [ ] Integration test: a file uploaded via the signed URL ends up in storage; the API never receives the bytes.
-- [ ] ffprobe rejects, with codes `SOURCE_TOO_LONG`, `REFERENCE_TOO_LONG`, `NO_VIDEO_STREAM`, `CORRUPT_FILE`: a source over 3 min, a reference over 90 s, an audio-only file, a truncated file.
-- [ ] Valid assets get duration, width, height, fps, sha256 and phash stored.
-- [ ] Uploading the same reference twice yields the same fingerprint (UP-3 groundwork).
-- [ ] Request without attestation is rejected with 422.
+- [x] Integration test: a file uploaded via the signed URL ends up in storage; the API never receives the bytes.
+- [x] ffprobe rejects, with codes `SOURCE_TOO_LONG`, `REFERENCE_TOO_LONG`, `NO_VIDEO_STREAM`, `CORRUPT_FILE`: a source over 3 min, a reference over 90 s, an audio-only file, a truncated file.
+- [x] Valid assets get duration, width, height, fps, sha256 and phash stored.
+- [x] Uploading the same reference twice yields the same fingerprint (UP-3 groundwork).
+- [x] Request without attestation is rejected with 422.
 
 ### 6. Job queue and pipeline skeleton
 

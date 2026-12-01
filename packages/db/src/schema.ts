@@ -121,6 +121,8 @@ export const assets = pgTable(
     sha256: text(),
     phash: text(),
     status: assetStatus().notNull().default('pending_upload'),
+    /** Problem code when validation rejected the upload (e.g. SOURCE_TOO_LONG). */
+    rejectionCode: text(),
     attestedAt: timestamp({ withTimezone: true }),
     deleteAfter: timestamp({ withTimezone: true }),
     createdAt: createdAt(),

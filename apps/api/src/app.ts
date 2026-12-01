@@ -1,12 +1,17 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import { registerProblemHandlers } from './problem.js';
+import { registerUploadRoutes, type UploadDeps } from './routes/uploads.js';
 
 export interface AppDeps {
   /** Resolves when the database answers; rejects otherwise. */
   pingDb: () => Promise<void>;
+  /** Upload and asset routes; omitted in tests that only need health checks. */
+  uploads?: UploadDeps;
 }
 
 export function buildApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({ logger: process.env['NODE_ENV'] !== 'test' });
+  registerProblemHandlers(app);
 
   /** Liveness: the process is up. Never touches dependencies. */
   app.get('/healthz', async () => ({ status: 'ok', service: 'api' }));
@@ -21,6 +26,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       return reply.code(503).send({ status: 'unavailable', db: 'unreachable' });
     }
   });
+
+  if (deps.uploads) registerUploadRoutes(app, deps.uploads);
 
   return app;
 }

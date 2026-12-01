@@ -26,12 +26,18 @@ importers:
       '@replicut/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@replicut/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
       fastify:
         specifier: ^5.12.8
         version: 5.12.8
+      uuidv7:
+        specifier: ^1.2.1
+        version: 1.2.1
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -48,6 +54,9 @@ importers:
       eslint:
         specifier: ^10.16.0
         version: 10.16.0
+      testcontainers:
+        specifier: ^12.2.2
+        version: 12.2.2(bare-buffer@3.7.4)
       typescript:
         specifier: 5.9.3
         version: 5.9.3

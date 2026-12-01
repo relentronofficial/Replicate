@@ -31,6 +31,10 @@ USER node
 CMD ["sh", "-c", "node dist/cli/migrate.js && node dist/cli/seed.js"]
 
 FROM runtime AS api
+# ffprobe/ffmpeg validate and fingerprint uploads (PRD UP-2, UP-3).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/api .
 USER node
 EXPOSE 4000
