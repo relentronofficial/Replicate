@@ -54,7 +54,7 @@ def analyze_source(
             ],
             check=True,
         )
-        words = provider.transcribe(wav)
+        words = asr.align_words(provider.transcribe(wav), asr.read_wav(wav), SAMPLE_RATE)
         on_step("finding_silences", 45)
         silence_list = speech.silences(media.audio(path, SAMPLE_RATE), SAMPLE_RATE)
         loudness = speech.integrated_loudness(path)

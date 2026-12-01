@@ -122,6 +122,41 @@ def test_read_wav_returns_normalised_samples() -> None:
     assert 0 < float(np.abs(samples).max()) <= 1
 
 
+# What faster-whisper (base.en) returned for labelled_speech.wav in CI: right words, times early
+# by 0.4-0.7 s and stretched over the pauses.
+RECORDED_WHISPER = [
+    ("Please", 0.14, 0.96),
+    ("upload", 0.96, 1.62),
+    ("your", 1.62, 2.4),
+    ("reference", 2.4, 3.46),
+    ("video", 3.46, 4.34),
+    ("and", 4.34, 5.18),
+    ("and", 5.18, 5.8),
+    ("press", 5.8, 6.64),
+    ("create", 6.64, 7.42),
+    ("today", 7.42, 8.28),
+]
+
+
+def test_align_words_snaps_recorded_whisper_times_onto_speech() -> None:
+    labels = json.loads((FIXTURES / "labelled_speech.json").read_text())
+    words = [asr.Word(w, s, e) for w, s, e in RECORDED_WHISPER]
+    aligned = asr.align_words(words, asr.read_wav(FIXTURES / "labelled_speech.wav"), RATE)
+    hits = sum(
+        abs(w.s - lab["s"]) <= 0.12 and abs(w.e - lab["e"]) <= 0.12
+        for w, lab in zip(aligned, labels, strict=True)
+    )
+    assert hits / len(labels) >= 0.9, [(w.s, w.e) for w in aligned]
+
+
+def test_align_words_keeps_words_that_share_a_region() -> None:
+    t = np.arange(RATE) / RATE
+    samples = (0.5 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)  # 1 s of continuous sound
+    words = [asr.Word("vanakkam", 0.0, 0.5), asr.Word("friends", 0.5, 1.2)]
+    aligned = asr.align_words(words, samples, RATE)
+    assert [(w.s, w.e) for w in aligned] == [(0.0, 0.5), (0.5, 1.0)]
+
+
 def test_provider_is_chosen_by_config(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ASR_PROVIDER", "none")
     assert isinstance(asr.provider_from_env(), asr.NoAsr)
@@ -141,7 +176,8 @@ def test_provider_is_chosen_by_config(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_word_timestamps_within_120_ms_of_labels() -> None:
     labels = json.loads((FIXTURES / "labelled_speech.json").read_text())
     provider = asr.FasterWhisperAsr(os.environ["ASR_TEST_MODEL"], language="en")
-    words = provider.transcribe(FIXTURES / "labelled_speech.wav")
+    wav = FIXTURES / "labelled_speech.wav"
+    words = asr.align_words(provider.transcribe(wav), asr.read_wav(wav), RATE)
     norm = [(w.w.lower().strip(".,!?"), w) for w in words]
     hits = 0
     for label in labels:

@@ -117,3 +117,116 @@ FILLERS = {
 
 def fillers(words: list[Word]) -> list[Word]:
     return [w for w in words if w.w.lower().strip(".,!?…") in FILLERS]
+
+
+def voiced_regions(
+    samples: npt.NDArray[np.float32],
+    rate: int,
+    *,
+    window_sec: float = 0.01,
+    bridge_sec: float = 0.15,
+) -> list[tuple[float, float]]:
+    """Stretches of sound from 10 ms RMS energy. Gaps under `bridge_sec` (stop consonants,
+    breaths inside a phrase) are joined."""
+    hop = max(1, int(rate * window_sec))
+    n = len(samples) // hop
+    if n == 0:
+        return []
+    frames = samples[: n * hop].astype(np.float64).reshape(n, hop)
+    db = 20 * np.log10(np.sqrt((frames**2).mean(axis=1)) + 1e-10)
+    threshold = max(-45.0, float(np.percentile(db, 95)) - 35.0)
+    loud = db > threshold
+    regions: list[list[float]] = []
+    for i, on in enumerate(loud):
+        if not on:
+            continue
+        t = i * window_sec
+        if regions and t - regions[-1][1] <= bridge_sec:
+            regions[-1][1] = t + window_sec
+        else:
+            regions.append([t, t + window_sec])
+    return [(round(s, 3), round(e, 3)) for s, e in regions if e - s >= 0.06]
+
+
+def _warp(words: list[Word], regions: list[tuple[float, float]]) -> list[Word]:
+    """Fits t' = a*t + b (a in 0.9-1.1, b in -1.5..1.5 s) maximising word/speech overlap. ASR
+    word times are often shifted as a whole (e.g. after voice-activity filtering)."""
+    ws = np.array([w.s for w in words])
+    we = np.array([w.e for w in words])
+    rs = np.array([r[0] for r in regions])
+    re_ = np.array([r[1] for r in regions])
+
+    def score(a: float, b: float) -> float:
+        s = (a * ws + b)[:, None]
+        e = (a * we + b)[:, None]
+        return float(
+            np.clip(np.minimum(e, re_[None, :]) - np.maximum(s, rs[None, :]), 0, None).sum()
+        )
+
+    best = (score(1.0, 0.0), 1.0, 0.0)
+    for a in np.arange(0.9, 1.1001, 0.01):
+        for b in np.arange(-1.5, 1.5001, 0.02):
+            value = score(float(a), float(b))
+            if value > best[0] + 1e-9:
+                best = (value, float(a), float(b))
+    _, a, b = best
+    return [
+        Word(w.w, round(max(0.0, a * w.s + b), 3), round(max(0.0, a * w.e + b), 3)) for w in words
+    ]
+
+
+def align_words(
+    words: list[Word], samples: npt.NDArray[np.float32], rate: int, share_penalty: float = 0.1
+) -> list[Word]:
+    """Snaps ASR word times onto the audio (measure with code). Words are assigned to voiced
+    regions in order, maximising total overlap, with a small penalty when two words share a
+    region (dynamic programming over regions within 1.5 s of each word). A word alone in its
+    region takes the region's bounds; words sharing one keep their split, clipped to it.
+    Whisper's own word times absorb pauses and drift by hundreds of milliseconds."""
+    regions = voiced_regions(samples, rate)
+    if not regions or not words:
+        return words
+    words = _warp(words, regions)
+
+    def overlap(w: Word, k: int) -> float:
+        s, e = regions[k]
+        return max(0.0, min(e, w.e) - max(s, w.s))
+
+    def candidates(w: Word) -> list[int]:
+        near = [k for k, (s, e) in enumerate(regions) if s <= w.e + 1.5 and e >= w.s - 1.5]
+        if near:
+            return near
+        centre = (w.s + w.e) / 2
+        return [min(range(len(regions)), key=lambda k: abs(sum(regions[k]) / 2 - centre))]
+
+    cands = [candidates(w) for w in words]
+    # best[i][k] = (score, previous region) for word i ending in region k.
+    best: list[dict[int, tuple[float, int]]] = [{k: (overlap(words[0], k), -1) for k in cands[0]}]
+    for i in range(1, len(words)):
+        row: dict[int, tuple[float, int]] = {}
+        for k in cands[i]:
+            options = [
+                (score - (share_penalty if kp == k else 0.0), kp)
+                for kp, (score, _) in best[i - 1].items()
+                if kp <= k
+            ]
+            if not options:  # nothing earlier fits: start fresh at the lowest score
+                options = [(min(s for s, _ in best[i - 1].values()) - 1.0, min(best[i - 1]))]
+            score, kp = max(options)
+            row[k] = (score + overlap(words[i], k), kp)
+        best.append(row)
+
+    assigned = [max(best[-1], key=lambda k: best[-1][k][0])]
+    for i in range(len(words) - 1, 0, -1):
+        assigned.append(best[i][assigned[-1]][1])
+    assigned.reverse()
+
+    out: list[Word] = []
+    for w, k in zip(words, assigned, strict=True):
+        s, e = regions[k]
+        if assigned.count(k) == 1:
+            out.append(Word(w.w, s, e))
+        else:
+            ws, we = max(s, w.s), min(e, w.e)
+            out.append(Word(w.w, round(ws, 3), round(max(we, ws), 3)))
+    return out
