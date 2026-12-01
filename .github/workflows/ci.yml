@@ -52,8 +52,17 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      # packages/db tests start Postgres 16 with Testcontainers (Docker is available on ubuntu-latest).
+      - name: Cache speech model (ASR accuracy test)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-faster-whisper-base.en
+
+      # Database tests start Postgres 16 with Testcontainers (Docker is available on ubuntu-latest).
       - name: Test
+        env:
+          # Runs the word-timestamp accuracy test on the labelled speech fixture.
+          ASR_TEST_MODEL: base.en
         run: pnpm test
 
   # Builds every image and runs the local stack end to end (roadmap task 4).

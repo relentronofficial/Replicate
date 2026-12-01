@@ -4,6 +4,7 @@ import {
   LOCAL_USER_ID,
   LOCAL_WORKSPACE_ID,
   assets,
+  contentDnas,
   createDb,
   generations,
   projects,
@@ -13,7 +14,7 @@ import {
   styleDnas,
 } from '@replicut/db';
 import { Dispatcher, JobQueue, Pipeline, type JobHandler } from '@replicut/queue';
-import type { AnalyzeRefResult, StyleDNA } from '@replicut/schemas';
+import type { AnalyzeRefResult, AnalyzeSrcResult, ContentDNA, StyleDNA } from '@replicut/schemas';
 import { eq } from 'drizzle-orm';
 import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -35,6 +36,12 @@ const styleFixture = JSON.parse(
     'utf8',
   ),
 ) as StyleDNA;
+const contentFixture = JSON.parse(
+  readFileSync(
+    new URL('../../../packages/schemas/fixtures/valid/content-dna.prd.json', import.meta.url),
+    'utf8',
+  ),
+) as ContentDNA;
 const tinyJpeg = Buffer.from('ffd8ffe000104a46494600', 'hex').toString('base64');
 
 beforeAll(async () => {
@@ -94,11 +101,16 @@ async function project(referenceSha: string) {
 
 const ok: JobHandler = async () => ({});
 
-function dispatcher(analyzeRef: JobHandler) {
+const analyzeSrcOk: JobHandler = async () => {
+  const result: AnalyzeSrcResult = { contentDna: contentFixture, frames: [] };
+  return result;
+};
+
+function dispatcher(analyzeRef: JobHandler, analyzeSrc: JobHandler = analyzeSrcOk) {
   return new Dispatcher(
     queue,
     pipeline,
-    { analyze_ref: analyzeRef, analyze_src: ok, plan: ok, render: ok },
+    { analyze_ref: analyzeRef, analyze_src: analyzeSrc, plan: ok, render: ok },
     { hooks: stageHooks({ db: handle.db, storage, assetsBucket: ASSETS }) },
   );
 }
@@ -169,5 +181,37 @@ describe('analyze_ref stage', () => {
     const [row] = await handle.db.select().from(generations).where(eq(generations.id, gen.id));
     expect(row).toMatchObject({ status: 'failed', errorCode: 'BAD_RESULT' });
     expect(calls).toBe(1);
+  });
+});
+
+describe('analyze_src stage', () => {
+  it('stores one ContentDNA per source asset and reuses it for later versions', async () => {
+    let calls = 0;
+    const analyzeSrc: JobHandler = async (_job, _report, input) => {
+      calls++;
+      expect(String(input['mediaUrl'])).toContain('source-');
+      const result: AnalyzeSrcResult = {
+        contentDna: contentFixture,
+        frames: [{ t: 1, jpegBase64: tinyJpeg }],
+      };
+      return result;
+    };
+    const p = await project('c'.repeat(64));
+    for (let v = 0; v < 2; v++) {
+      await pipeline.createGeneration({ workspaceId: LOCAL_WORKSPACE_ID, projectId: p.projectId });
+      await dispatcher(
+        async () => ({ styleDna: styleFixture, frames: [], lutCube: null }),
+        analyzeSrc,
+      ).drain();
+    }
+    expect(calls).toBe(1);
+    const [proj] = await handle.db.select().from(projects).where(eq(projects.id, p.projectId));
+    const rows = await handle.db
+      .select()
+      .from(contentDnas)
+      .where(eq(contentDnas.assetId, proj!.sourceAssetId));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.data).toEqual(contentFixture);
+    expect(rows[0]!.frames).toHaveLength(1);
   });
 });

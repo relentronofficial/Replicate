@@ -1,5 +1,6 @@
 import {
   assets,
+  contentDnas,
   generations,
   projects,
   references,
@@ -11,6 +12,7 @@ import type { DbOrTx, Job, StageHooks } from '@replicut/queue';
 import { JobError } from '@replicut/queue';
 import {
   AnalyzeRefResult,
+  AnalyzeSrcResult,
   StyleDNA,
   type AnalyzeRefInput,
   type AnalyzeSrcInput,
@@ -181,17 +183,39 @@ export function analyzeRefStage(deps: StageDeps): StageHooks {
   };
 }
 
-/** analyze_src: input only for now; roadmap task 8 stores the ContentDNA. */
+/** analyze_src: one ContentDNA per source asset, reused by later versions of a project. */
 export function analyzeSrcStage(deps: StageDeps): StageHooks {
+  const { db } = deps;
   return {
     async prepare(job) {
-      const ctx = await loadContext(deps.db, job);
+      const ctx = await loadContext(db, job);
+      const [cached] = await db
+        .select({ id: contentDnas.id })
+        .from(contentDnas)
+        .where(eq(contentDnas.assetId, ctx.sourceAsset.id));
+      if (cached) return { skip: true };
       const input: AnalyzeSrcInput = {
         mediaUrl: deps.storage.internalReadUrl(fromGsUri(ctx.sourceAsset.gcsPath)),
       };
       return { input };
     },
-    async persist() {},
+
+    async persist(tx, job, output) {
+      const result = parseResult(AnalyzeSrcResult, output, 'analyze_src result');
+      const ctx = await loadContext(tx, job);
+      const [row] = await tx
+        .insert(contentDnas)
+        .values({
+          workspaceId: ctx.project.workspaceId,
+          assetId: ctx.sourceAsset.id,
+          schemaVersion: 1,
+          data: result.contentDna,
+        })
+        .returning();
+      if (!row) throw new Error('insert content_dna returned no row');
+      const frames = await storeFrames(deps, `frames/content/${row.id}`, result.frames);
+      await tx.update(contentDnas).set({ frames }).where(eq(contentDnas.id, row.id));
+    },
   };
 }
 

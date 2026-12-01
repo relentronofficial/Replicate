@@ -46,6 +46,12 @@ export const ContentDNA = z
     beats: z.array(Beat),
     keyPhrases: z.array(z.string().min(1)),
     silences: z.array(Silence),
+    /** Non-lexical fillers ("um", "aah", "enna") found in the transcript. */
+    fillers: z.array(Word).optional(),
+    /** Integrated loudness of the source, LUFS. */
+    loudnessLufs: z.number().max(0).optional(),
+    /** Face track sampled a few times per second; empty when no face is visible. */
+    faceTrack: z.array(FacePoint).optional(),
   })
   .meta({ title: 'ContentDNA' });
 export type ContentDNA = z.infer<typeof ContentDNA>;

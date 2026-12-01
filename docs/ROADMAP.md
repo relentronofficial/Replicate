@@ -84,12 +84,12 @@ Python analyze worker: shot boundaries (PySceneDetect), shot-length stats and cu
 
 ### 8. Source analyzer: ContentDNA
 
-Transcript with word timestamps (faster-whisper locally; ASR behind an interface so Chirp can be added), silences, filler words, shots, face boxes, loudness. Writes ContentDNA minus story beats and key phrases.
+Transcript with word timestamps (faster-whisper locally; ASR behind an interface so Chirp can be added), silences, filler words, shots, face boxes, loudness. Writes ContentDNA minus story beats and key phrases. Implemented: `ASR_PROVIDER` = `faster-whisper` (default model `large-v3`) or `none`; the word-timing test uses a synthetic labelled clip (`tests/fixtures/labelled_speech.*`, espeak-ng words joined at known times) and runs in CI with `ASR_TEST_MODEL=base.en`. ContentDNA gains a face track used for the 9:16 crop.
 
 - [ ] On a labelled fixture clip, word timestamps are within 120 ms of the labels for ≥ 90% of words.
-- [ ] Silences ≥ 0.5 s in a fixture are detected with start/end within 100 ms.
-- [ ] Output validates against the ContentDNA schema.
-- [ ] ASR provider is swappable via config; tests use a fake provider returning a fixed transcript.
+- [x] Silences ≥ 0.5 s in a fixture are detected with start/end within 100 ms.
+- [x] Output validates against the ContentDNA schema.
+- [x] ASR provider is swappable via config; tests use a fake provider returning a fixed transcript.
 
 ### 9. AI layer (`packages/ai`) and judgement fields
 

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -13,18 +11,35 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 
-from replicut_analyze.analysis import media
+from replicut_analyze.analysis import asr, media
 from replicut_analyze.analysis.reference import analyze_reference
+from replicut_analyze.analysis.source import analyze_source
 from replicut_analyze.schemas import (
     AnalyzeRefInput,
     AnalyzeRefResult,
     AnalyzeSrcInput,
+    AnalyzeSrcResult,
     JobDelivery,
     JobFailure,
     JobProgressReport,
 )
 
 app = FastAPI(title="replicut-analyze")
+
+_asr: asr.AsrProvider | None = None
+
+
+def asr_provider() -> asr.AsrProvider:
+    """The configured ASR provider, created on first use (tests replace it)."""
+    global _asr
+    if _asr is None:
+        _asr = asr.provider_from_env()
+    return _asr
+
+
+def set_asr_provider(provider: asr.AsrProvider | None) -> None:
+    global _asr
+    _asr = provider
 
 
 class JobTakenBack(Exception):
@@ -66,18 +81,25 @@ def _analyze_ref(delivery: JobDelivery, report: Callable[[str, int], None]) -> B
     )
 
 
-def _stub_src(delivery: JobDelivery, report: Callable[[str, int], None]) -> BaseModel:
-    """Source analysis lands in roadmap task 8."""
-    AnalyzeSrcInput.model_validate(delivery.input)
-    for i, step in enumerate(["transcribing", "finding_beats"], start=1):
-        time.sleep(int(os.environ.get("STUB_STEP_MS", "500")) / 1000)
-        report(step, i * 50)
-    return JobProgressReport(step="done", pct=100)
+def _analyze_src(delivery: JobDelivery, report: Callable[[str, int], None]) -> BaseModel:
+    job_input = AnalyzeSrcInput.model_validate(delivery.input)
+    with media.temp_dir() as tmp:
+        report("downloading", 2)
+        path = media.download(str(job_input.mediaUrl), Path(tmp))
+        result = analyze_source(path, asr_provider(), on_step=report)
+    return AnalyzeSrcResult.model_validate(
+        {
+            "contentDna": result.content_dna.model_dump(
+                mode="json", by_alias=True, exclude_none=True
+            ),
+            "frames": [{"t": t, "jpegBase64": b64} for t, b64 in result.frames],
+        }
+    )
 
 
 HANDLERS: dict[str, Callable[[JobDelivery, Callable[[str, int], None]], BaseModel]] = {
     "analyze_ref": _analyze_ref,
-    "analyze_src": _stub_src,
+    "analyze_src": _analyze_src,
 }
 
 

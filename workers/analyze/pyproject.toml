@@ -5,6 +5,7 @@ description = "Replicut analyzer worker: reference (StyleDNA) and source (Conten
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115",
+    "faster-whisper>=1.2.1",
     "librosa>=1.0.1",
     "mediapipe>=1.2.3",
     "numpy>=2.5.5",
@@ -53,5 +54,5 @@ packages = ["replicut_analyze"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["scenedetect.*", "sklearn.*", "mediapipe.*"]
+module = ["scenedetect.*", "sklearn.*", "mediapipe.*", "faster_whisper.*"]
 ignore_missing_imports = true

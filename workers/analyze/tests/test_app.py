@@ -9,8 +9,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from replicut_analyze import app as app_module
+from replicut_analyze.analysis import asr
 from replicut_analyze.app import app
-from replicut_analyze.schemas import AnalyzeRefResult
+from replicut_analyze.schemas import AnalyzeRefResult, AnalyzeSrcResult
 
 client = TestClient(app)
 
@@ -99,12 +101,26 @@ def test_analyze_ref_reports_unreachable_media_as_retryable(callback: _Callback)
     assert response.json()["retryable"] is True
 
 
-def test_analyze_src_stub_reports_steps_and_succeeds(callback: _Callback) -> None:
-    response = client.post(
-        "/internal/jobs/analyze_src", json=_delivery("analyze_src", callback.url)
-    )
-    assert response.status_code == 200
-    assert [r["step"] for r in callback.reports] == ["transcribing", "finding_beats"]
+class _FixedAsr:
+    name = "fixed"
+
+    def transcribe(self, wav: Path) -> list[asr.Word]:
+        return [asr.Word("vanakkam", 0.1, 0.5)]
+
+
+def test_analyze_src_builds_content_dna(callback: _Callback, media_server: str) -> None:
+    app_module.set_asr_provider(_FixedAsr())
+    try:
+        response = client.post(
+            "/internal/jobs/analyze_src",
+            json=_delivery("analyze_src", callback.url, f"{media_server}/cuts.mp4"),
+        )
+    finally:
+        app_module.set_asr_provider(None)
+    assert response.status_code == 200, response.text
+    result = AnalyzeSrcResult.model_validate(response.json())
+    assert [w.w for w in result.contentDna.transcript] == ["vanakkam"]
+    assert "transcribing" in [r["step"] for r in callback.reports]
 
 
 def test_refuses_job_types_it_does_not_handle(callback: _Callback) -> None:

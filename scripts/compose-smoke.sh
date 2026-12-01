@@ -9,6 +9,9 @@ cd "$(dirname "$0")/.."
 fail() { echo "FAIL: $*" >&2; docker compose ps -a >&2; docker compose logs --tail 30 >&2; exit 1; }
 get() { curl -fsS --noproxy '*' --max-time 5 "http://localhost:$1"; }
 
+# The smoke clips have no speech; skip the multi-GB speech model.
+export ASR_PROVIDER="${ASR_PROVIDER:-none}"
+
 build_flag=--build
 [[ "${SKIP_BUILD:-}" == 1 ]] && build_flag=--no-build
 [[ "${KEEP_UP:-}" == 1 ]] || trap 'docker compose down -v >/dev/null 2>&1' EXIT
@@ -87,7 +90,7 @@ generation_id=$(node -pe 'JSON.parse(require("fs").readFileSync(0)).id' <<<"$gen
 # The stream ends by itself after the terminal event.
 stream=$(curl -sS --noproxy '*' -N --max-time 90 "http://localhost:4000/v1/workspaces/$wid/generations/$generation_id/events") \
   || fail "SSE stream did not end"
-for step in queued detecting_cuts measuring_color sampling_frames transcribing writing_plan encoding; do
+for step in queued detecting_cuts measuring_color finding_faces sampling_frames writing_plan encoding; do
   grep -q "\"step\":\"$step\"" <<<"$stream" || fail "SSE stream missed step $step"
 done
 grep -q '^event: completed' <<<"$stream" || fail "SSE stream did not end with completed: $stream"

@@ -41,6 +41,17 @@ class Silence(BaseModel):
     e: Annotated[float, Field(ge=0.0)]
 
 
+class FacePoint(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    t: Annotated[float, Field(ge=0.0)]
+    x: Annotated[float, Field(ge=0.0, le=1.0)]
+    y: Annotated[float, Field(ge=0.0, le=1.0)]
+    w: Annotated[float, Field(ge=0.0, le=1.0)]
+    h: Annotated[float, Field(ge=0.0, le=1.0)]
+
+
 class SampledFrame(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -72,6 +83,9 @@ class ContentDNA(BaseModel):
     beats: list[Beat]
     keyPhrases: list[KeyPhrase]
     silences: list[Silence]
+    fillers: list[Word] | None = None
+    loudnessLufs: Annotated[float | None, Field(le=0.0)] = None
+    faceTrack: list[FacePoint] | None = None
 
 
 class AnalyzeSrcResult(BaseModel):

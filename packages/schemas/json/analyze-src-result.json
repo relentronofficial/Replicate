@@ -47,6 +47,22 @@
           "items": {
             "$ref": "#/$defs/Silence"
           }
+        },
+        "fillers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Word"
+          }
+        },
+        "loudnessLufs": {
+          "type": "number",
+          "maximum": 0
+        },
+        "faceTrack": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FacePoint"
+          }
         }
       },
       "required": [
@@ -180,6 +196,43 @@
       "required": [
         "s",
         "e"
+      ],
+      "additionalProperties": false
+    },
+    "FacePoint": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "t",
+        "x",
+        "y",
+        "w",
+        "h"
       ],
       "additionalProperties": false
     },
