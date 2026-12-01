@@ -1,0 +1,40 @@
+{
+  "generatedAt": "2026-12-01T17:49:28.116Z",
+  "machine": {
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "memoryGb": 16
+  },
+  "aiMode": "offline (no OPENROUTER_API_KEY in this shell; check the planner service)",
+  "pairs": [
+    {
+      "name": "fast-cuts-30s",
+      "sourceSec": 30,
+      "status": "completed",
+      "planValid": true,
+      "errorCode": null,
+      "latencySec": 28.2,
+      "aiCostUsd": 0
+    },
+    {
+      "name": "medium-60s",
+      "sourceSec": 60,
+      "status": "completed",
+      "planValid": true,
+      "errorCode": null,
+      "latencySec": 104.4,
+      "aiCostUsd": 0
+    },
+    {
+      "name": "slow-60s",
+      "sourceSec": 60,
+      "status": "completed",
+      "planValid": true,
+      "errorCode": null,
+      "latencySec": 56.2,
+      "aiCostUsd": 0
+    }
+  ],
+  "median60sLatencySec": 80.3,
+  "target60sLatencySec": 300
+}

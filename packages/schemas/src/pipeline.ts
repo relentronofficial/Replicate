@@ -164,8 +164,34 @@ export const GenerationDto = z.object({
   step: z.string().nullable(),
   pct: Pct,
   errorCode: z.string().nullable(),
+  /** Model spend for this version so far, USD (PRD 7.7 unit economics). */
+  aiCostUsd: z.number().nonnegative(),
   createdAt: z.iso.datetime(),
   startedAt: z.iso.datetime().nullable(),
   completedAt: z.iso.datetime().nullable(),
 });
 export type GenerationDto = z.infer<typeof GenerationDto>;
+
+/** A project in the list, with its latest generation (dashboard). */
+export const ProjectSummary = z.object({
+  id: z.uuid(),
+  title: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  latest: z
+    .object({
+      id: z.uuid(),
+      version: z.number().int(),
+      status: GenerationStatus,
+      errorCode: z.string().nullable(),
+    })
+    .nullable(),
+});
+export type ProjectSummary = z.infer<typeof ProjectSummary>;
+
+/** POST …/generations/:gid/download (PRD 9.2). */
+export const DownloadResponse = z.object({
+  url: z.url(),
+  expiresAt: z.iso.datetime(),
+  bytes: z.number().int().nullable(),
+});
+export type DownloadResponse = z.infer<typeof DownloadResponse>;

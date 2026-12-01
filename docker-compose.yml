@@ -99,6 +99,8 @@ services:
     build: { context: ., dockerfile: docker/node.Dockerfile, target: web }
     environment:
       API_INTERNAL_URL: http://api:4000
+      STORAGE_PUBLIC_URL: http://localhost:4443
+      STORAGE_INTERNAL_URL: http://storage:4443
     ports: ['3000:3000']
     depends_on:
       api: { condition: service_healthy }

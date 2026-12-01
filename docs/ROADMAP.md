@@ -137,24 +137,24 @@ Planner worker: reasoning-role prompt maps StyleDNA onto ContentDNA beats and re
 
 ### 13. Web flow: upload → processing → output → download
 
-Dashboard with two drop zones (① Reference, ② Your Video) and attestation checkbox, resumable upload with progress, **Create My Reel**; processing screen driven by SSE with step labels in `en` and `ta-Latn`; output screen with player and Download (`POST …/generations/:gid/download` returns a signed URL). Projects list showing past generations.
+Dashboard with two drop zones (① Reference, ② Your Video) and attestation checkbox, resumable upload with progress, **Create My Reel**; processing screen driven by SSE with step labels in `en` and `ta-Latn`; output screen with player and Download (`POST …/generations/:gid/download` returns a signed URL). Projects list showing past generations. Implemented without Tailwind/shadcn (plain CSS) to keep the slice small; the browser reaches the api through a same-origin `/api` proxy and downloads through `/generations/:gid/download`, because browsers ignore `download` on cross-origin links.
 
-- [ ] Component tests (Vitest + Testing Library) for drop-zone validation messages and processing step rendering.
-- [ ] Processing screen shows each step within 2 s of the worker emitting it (integration test with a fake event stream).
-- [ ] Falls back to polling `GET …/generations/:gid` every 3 s when SSE disconnects.
-- [ ] Failed generation shows the user-facing message for its problem `code` and a retry button.
-- [ ] axe-core reports no serious accessibility violations on the three screens.
+- [x] Component tests (Vitest + Testing Library) for drop-zone validation messages and processing step rendering.
+- [x] Processing screen shows each step within 2 s of the worker emitting it (integration test with a fake event stream).
+- [x] Falls back to polling `GET …/generations/:gid` every 3 s when SSE disconnects.
+- [x] Failed generation shows the user-facing message for its problem `code` and a retry button.
+- [x] axe-core reports no serious accessibility violations on the three screens.
 
 ## Phase 8: MVP done
 
 ### 14. End-to-end test and golden smoke run
 
-Playwright happy path against `docker compose up` with AI calls served from recorded fixtures; a `pnpm golden` script that runs real reference/source pairs through the live pipeline and writes a report (plan validity, latency, AI cost per Reel).
+Playwright happy path against `docker compose up` with AI calls served from recorded fixtures; a `pnpm golden` script that runs real reference/source pairs through the live pipeline and writes a report (plan validity, latency, AI cost per Reel). Status: the 3 committed pairs (`tests/golden/pairs.json`) are synthetic ffmpeg recipes and the recorded run was offline (AI cost 0); median for 60 s sources 80 s on a 4-CPU dev container. Rerun with real, consented pairs and `OPENROUTER_API_KEY` before launch. The e2e test runs with `ASR_PROVIDER=none` and the offline planner instead of recorded AI fixtures.
 
 - [ ] Playwright: upload a fixture reference and source, create a Reel, wait for completion, download, and verify the file is 1080×1920 H.264 — passes in CI.
-- [ ] `pnpm golden` on 3 committed pairs completes with valid plans and records cost and latency per Reel in `tests/golden/report.json`.
-- [ ] Median time from both uploads complete to finished render is under 5 minutes for a 60 s source on the reference machine (recorded in the report).
-- [ ] README documents the full local flow from clean clone to downloaded Reel.
+- [x] `pnpm golden` on 3 committed pairs completes with valid plans and records cost and latency per Reel in `tests/golden/report.json`.
+- [x] Median time from both uploads complete to finished render is under 5 minutes for a 60 s source on the reference machine (recorded in the report).
+- [x] README documents the full local flow from clean clone to downloaded Reel.
 
 ---
 

@@ -1,5 +1,6 @@
 import {
   LOCAL_USER_ID,
+  aiCalls,
   assets,
   generations,
   jobs,
@@ -13,20 +14,25 @@ import {
   CreateProjectRequest,
   STAGE_PROGRESS,
   labelFor,
+  type DownloadResponse,
   type GenerationDto,
+  type ProjectSummary,
   type ProgressEvent,
   type ProjectDto,
 } from '@replicut/schemas';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { ProblemError } from '../problem.js';
+import { fromGsUri, type ObjectStorage } from '../storage/object-storage.js';
 import type { ProgressHub } from '../progress/hub.js';
 
 export interface GenerationDeps {
   db: Database;
   pipeline: Pipeline;
   hub: ProgressHub;
+  /** Signs read URLs for finished Reels; omitted in tests that do not download. */
+  storage?: ObjectStorage;
   /** SSE keep-alive interval. */
   heartbeatMs?: number;
 }
@@ -96,6 +102,10 @@ export function registerGenerationRoutes(app: FastifyInstance, deps: GenerationD
 
   async function toDto(row: GenerationRow): Promise<GenerationDto> {
     const { step, pct } = await snapshot(row);
+    const [cost] = await db
+      .select({ usd: sql<string | null>`sum(${aiCalls.costUsd})` })
+      .from(aiCalls)
+      .where(eq(aiCalls.generationId, row.id));
     return {
       id: row.id,
       projectId: row.projectId,
@@ -104,6 +114,7 @@ export function registerGenerationRoutes(app: FastifyInstance, deps: GenerationD
       step,
       pct,
       errorCode: row.errorCode,
+      aiCostUsd: Number(cost?.usd ?? 0),
       createdAt: row.createdAt.toISOString(),
       startedAt: row.startedAt?.toISOString() ?? null,
       completedAt: row.completedAt?.toISOString() ?? null,
@@ -178,6 +189,60 @@ export function registerGenerationRoutes(app: FastifyInstance, deps: GenerationD
       createdAt: project.createdAt.toISOString(),
     };
     return reply.code(201).send(dto);
+  });
+
+  /** PRD 9.2: projects, newest first, each with its latest generation. */
+  app.get('/v1/workspaces/:wid/projects', async (req) => {
+    const { wid } = params(z.object({ wid: z.uuid() }), req.params);
+    const rows = await db
+      .select()
+      .from(projects)
+      .where(eq(projects.workspaceId, wid))
+      .orderBy(desc(projects.createdAt))
+      .limit(50);
+    const gens = rows.length
+      ? await db
+          .select()
+          .from(generations)
+          .where(
+            inArray(
+              generations.projectId,
+              rows.map((p) => p.id),
+            ),
+          )
+          .orderBy(desc(generations.version))
+      : [];
+    const list: ProjectSummary[] = rows.map((p) => {
+      const g = gens.find((x) => x.projectId === p.id);
+      return {
+        id: p.id,
+        title: p.title,
+        createdAt: p.createdAt.toISOString(),
+        latest: g
+          ? { id: g.id, version: g.version, status: g.status, errorCode: g.errorCode }
+          : null,
+      };
+    });
+    return list;
+  });
+
+  /** PRD 9.2: a short-lived URL for the finished Reel (the north-star download signal). */
+  app.post('/v1/workspaces/:wid/generations/:gid/download', async (req) => {
+    const { wid, gid } = params(z.object({ wid: z.uuid(), gid: z.uuid() }), req.params);
+    const row = await requireGeneration(wid, gid);
+    if (row.status !== 'completed' || !row.outputAssetId || !deps.storage) {
+      throw new ProblemError(409, 'INVALID_STATE', 'The Reel is not ready yet.');
+    }
+    const [asset] = await db.select().from(assets).where(eq(assets.id, row.outputAssetId));
+    if (!asset) throw new ProblemError(404, 'NOT_FOUND', 'Rendered file not found.');
+    const ttlSec = 10 * 60;
+    req.log.info({ generationId: gid }, 'reel downloaded');
+    const res: DownloadResponse = {
+      url: await deps.storage.createReadUrl(fromGsUri(asset.gcsPath), ttlSec),
+      expiresAt: new Date(Date.now() + ttlSec * 1000).toISOString(),
+      bytes: asset.bytes,
+    };
+    return res;
   });
 
   /** PRD 9.2: start a new version; returns 202 while the pipeline runs. */

@@ -1,9 +1,20 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { LOCAL_WORKSPACE_ID, assets, createDb, runMigrations, seed } from '@replicut/db';
+import {
+  LOCAL_WORKSPACE_ID,
+  assets,
+  createDb,
+  generations,
+  runMigrations,
+  seed,
+} from '@replicut/db';
+import { eq } from 'drizzle-orm';
+import type { ObjectStorage } from '../src/storage/object-storage.js';
 import { Dispatcher, JobError, JobQueue, Pipeline, type JobHandler } from '@replicut/queue';
 import {
   ProgressEvent,
+  type DownloadResponse,
   type GenerationDto,
+  type ProjectSummary,
   type Problem,
   type ProjectDto,
 } from '@replicut/schemas';
@@ -21,6 +32,12 @@ let baseUrl: string;
 let pipeline: Pipeline;
 let queue: JobQueue;
 
+/** Only read URLs are needed here. */
+const fakeStorage = {
+  createReadUrl: async (ref: { bucket: string; key: string }) =>
+    `http://storage.test/${ref.bucket}/${ref.key}`,
+} as unknown as ObjectStorage;
+
 beforeAll(async () => {
   container = await new PostgreSqlContainer('postgres:16-alpine').start();
   handle = createDb(container.getConnectionUri(), 4);
@@ -32,7 +49,7 @@ beforeAll(async () => {
   await hub.start();
   app = buildApp({
     pingDb: async () => {},
-    generations: { db: handle.db, pipeline, hub, heartbeatMs: 50 },
+    generations: { db: handle.db, pipeline, hub, heartbeatMs: 50, storage: fakeStorage },
   });
   baseUrl = await app.listen({ host: '127.0.0.1', port: 0 });
 });
@@ -222,5 +239,58 @@ describe('SSE progress stream', () => {
     const events = await readEvents(gen.id);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: 'completed' });
+  });
+});
+
+describe('projects list and download', () => {
+  it('lists projects newest first with their latest generation', async () => {
+    const older = await createProject();
+    const newer = await createProject();
+    const gen = await createGeneration(newer.id);
+    const list = (await app.inject({ method: 'GET', url: `${base}/projects` })).json<
+      ProjectSummary[]
+    >();
+    const ids = list.map((p) => p.id);
+    expect(ids.indexOf(newer.id)).toBeLessThan(ids.indexOf(older.id));
+    expect(list.find((p) => p.id === newer.id)?.latest).toMatchObject({
+      id: gen.id,
+      version: 1,
+      status: 'queued',
+    });
+    expect(list.find((p) => p.id === older.id)?.latest).toBeNull();
+  });
+
+  it('refuses to download before the Reel is ready, then returns a read URL', async () => {
+    const gen = await createGeneration((await createProject()).id);
+    const early = await app.inject({
+      method: 'POST',
+      url: `${base}/generations/${gen.id}/download`,
+    });
+    expect(early.statusCode).toBe(409);
+
+    await new Dispatcher(queue, pipeline, stubs).drain();
+    const [reel] = await handle.db
+      .insert(assets)
+      .values({
+        workspaceId: LOCAL_WORKSPACE_ID,
+        kind: 'render',
+        gcsPath: `gs://replicut-renders/${gen.id}.mp4`,
+        status: 'ready',
+        bytes: 1234,
+      })
+      .returning();
+    await handle.db
+      .update(generations)
+      .set({ outputAssetId: reel!.id })
+      .where(eq(generations.id, gen.id));
+
+    const res = await app.inject({ method: 'POST', url: `${base}/generations/${gen.id}/download` });
+    expect(res.statusCode).toBe(200);
+    const body = res.json<DownloadResponse>();
+    expect(body).toMatchObject({
+      url: `http://storage.test/replicut-renders/${gen.id}.mp4`,
+      bytes: 1234,
+    });
+    expect(new Date(body.expiresAt).getTime()).toBeGreaterThan(Date.now());
   });
 });

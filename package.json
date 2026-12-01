@@ -11,7 +11,9 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "golden": "node scripts/golden.mjs",
+    "e2e": "scripts/e2e.sh"
   },
   "devDependencies": {
     "@replicut/config": "workspace:*",

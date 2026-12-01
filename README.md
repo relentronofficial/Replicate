@@ -4,42 +4,60 @@ Reference-to-Reel AI editor. See [`CLAUDE.md`](CLAUDE.md) for scope and rules, [
 
 ## Run locally
 
-Requires Docker with Compose v2.
+Requires Docker with Compose v2 (and, for the tests, Node 22, pnpm 10, uv and ffmpeg).
 
 ```bash
+git clone https://github.com/relentronofficial/Replicate.git && cd Replicate
+cp .env.example .env          # optional: set OPENROUTER_API_KEY for model-based planning
 docker compose up --build
 ```
 
-This starts Postgres 16, fake-gcs-server (local Cloud Storage), the api, the web app, the three workers and the dispatcher (the local stand-in for Cloud Tasks: it takes queued jobs from Postgres and pushes them to the workers). On first start a one-shot `migrate` service applies the migrations and seeds the local user and workspace.
+Then open http://localhost:3000:
 
-| Service    | URL                       | Health check                                |
-| ---------- | ------------------------- | ------------------------------------------- |
-| web        | http://localhost:3000     | `/healthz`                                  |
-| api        | http://localhost:4000     | `/healthz`, `/readyz` (checks the database) |
-| dispatcher | internal only (port 4100) | `/healthz`                                  |
-| analyze    | http://localhost:8001     | `/healthz`                                  |
-| planner    | http://localhost:8002     | `/healthz`                                  |
-| render     | http://localhost:8003     | `/healthz` (checks FFmpeg and fonts)        |
-| storage    | http://localhost:4443     | fake-gcs-server                             |
-| postgres   | localhost:5432            | user, password and database: `replicut`     |
+1. Drop a reference Reel (up to 90 s) on **① Reference** and your video (up to 3 min, 500 MB) on **② Your video**.
+2. Tick the rights box and press **✨ Create My Reel**. The files upload straight to storage.
+3. The processing screen shows each step live (English and Tanglish). When it finishes, play the Reel and press **Download** for the 1080×1920 MP4.
 
-Open http://localhost:3000 to see the api and database status.
+What runs where:
 
-The workers are stubs for now: a generation runs through every stage and completes, but nothing is analysed or rendered yet. Set `STUB_STEP_MS` on a worker to change how long each stub step takes (default 500 ms).
+| Service    | URL                   | Notes                                                            |
+| ---------- | --------------------- | ---------------------------------------------------------------- |
+| web        | http://localhost:3000 | Next.js; proxies `/api/*` to the api, streams downloads          |
+| api        | http://localhost:4000 | `/healthz`, `/readyz`, the `/v1` API below                       |
+| dispatcher | internal (4100)       | local stand-in for Cloud Tasks: pushes jobs to the workers       |
+| analyze    | http://localhost:8001 | Python: StyleDNA and ContentDNA measurements, speech recognition |
+| planner    | http://localhost:8002 | model passes and the EditPlan                                    |
+| render     | http://localhost:8003 | FFmpeg + ASS captions                                            |
+| storage    | http://localhost:4443 | fake-gcs-server (local Cloud Storage)                            |
+| postgres   | localhost:5432        | user, password and database: `replicut`                          |
 
-The MVP API so far (all under `/v1/workspaces/:wid`; the seeded workspace is `01936b2a-0000-7000-8000-000000000002`):
+Settings that matter:
 
-| Method and path                   | Purpose                                                    |
-| --------------------------------- | ---------------------------------------------------------- |
-| `POST /uploads`                   | Create an asset; returns a resumable upload URL on storage |
-| `POST /assets/:id/complete`       | Validate the uploaded file (ffprobe, fingerprints)         |
-| `GET /assets/:id`                 | Asset status, metadata and read URL                        |
-| `POST /projects`                  | Project from a ready reference and source                  |
-| `POST /projects/:pid/generations` | Start a generation (202)                                   |
-| `GET /generations/:gid`           | Status, step and progress                                  |
-| `GET /generations/:gid/events`    | Server-Sent Events progress stream                         | `docker compose down -v` stops the stack and deletes its data. |
+- **`OPENROUTER_API_KEY`** (in `.env`): without it the planner runs **offline**: no model calls, measured StyleDNA only, story beats by position and a deterministic EditPlan. With it, the vision, beat and plan prompts in `packages/ai/prompts` run through the models in the `ai_models` table.
+- **`ASR_PROVIDER`** / **`ASR_MODEL`**: speech recognition for captions. The default is faster-whisper `large-v3`, a ~3 GB download from Hugging Face on the first source analysis (cached in a volume). `ASR_PROVIDER=none docker compose up` skips it: no transcript, so no captions.
 
-`scripts/compose-smoke.sh` builds the stack, checks every service and tears it down; CI runs it on every pull request.
+`docker compose down -v` stops the stack and deletes its data.
+
+### Checks against the running stack
+
+```bash
+scripts/compose-smoke.sh   # every service, an upload and a full generation, then tears down
+scripts/e2e.sh             # Playwright: upload -> Create My Reel -> download in Chromium
+pnpm golden                # golden pairs through the live API; writes tests/golden/report.json
+```
+
+The MVP API (all under `/v1/workspaces/:wid`; the seeded workspace is `01936b2a-0000-7000-8000-000000000002`):
+
+| Method and path                    | Purpose                                                                |
+| ---------------------------------- | ---------------------------------------------------------------------- |
+| `POST /uploads`                    | Create an asset; returns a resumable upload URL on storage             |
+| `POST /assets/:id/complete`        | Validate the uploaded file (ffprobe, fingerprints)                     |
+| `GET /assets/:id`                  | Asset status, metadata and read URL                                    |
+| `POST /projects` · `GET /projects` | Project from a ready reference and source; list with latest generation |
+| `POST /projects/:pid/generations`  | Start a generation (202)                                               |
+| `GET /generations/:gid`            | Status, step, progress and AI cost                                     |
+| `GET /generations/:gid/events`     | Server-Sent Events progress stream                                     |
+| `POST /generations/:gid/download`  | Short-lived URL of the finished Reel                                   |
 
 ## Development
 

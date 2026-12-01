@@ -1,0 +1,20 @@
+{
+  "note": "Synthetic reference/source pairs, generated with ffmpeg at run time (no footage in git). Replace with real, consented pairs for the golden set (PRD 12).",
+  "pairs": [
+    {
+      "name": "fast-cuts-30s",
+      "reference": { "seconds": 15, "pattern": "testsrc2", "cutEvery": 0.7 },
+      "source": { "seconds": 30, "pattern": "smptebars", "tone": 300 }
+    },
+    {
+      "name": "medium-60s",
+      "reference": { "seconds": 20, "pattern": "testsrc2", "cutEvery": 2 },
+      "source": { "seconds": 60, "pattern": "mandelbrot", "tone": 220 }
+    },
+    {
+      "name": "slow-60s",
+      "reference": { "seconds": 30, "pattern": "smptehdbars", "cutEvery": 5 },
+      "source": { "seconds": 60, "pattern": "testsrc", "tone": 440 }
+    }
+  ]
+}

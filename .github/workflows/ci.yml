@@ -74,3 +74,28 @@ jobs:
 
       - name: Smoke-test docker compose
         run: scripts/compose-smoke.sh
+
+  # Playwright happy path against the running stack (roadmap task 14).
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install ffmpeg (test clips and output checks)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @replicut/e2e exec playwright install --with-deps chromium
+
+      - name: Upload -> Reel -> download in a browser
+        run: scripts/e2e.sh

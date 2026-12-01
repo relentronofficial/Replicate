@@ -34,7 +34,7 @@ const app = buildApp({
     await db.execute(sql`select 1`);
   },
   uploads: { db, storage, uploadsBucket: config.UPLOADS_BUCKET },
-  generations: { db, pipeline, hub },
+  generations: { db, pipeline, hub, storage },
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
