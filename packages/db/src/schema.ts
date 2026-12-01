@@ -28,6 +28,12 @@ import {
 } from 'drizzle-orm/pg-core';
 import { uuidv7 } from 'uuidv7';
 
+/** A sampled frame kept for the vision model: time in the video and its storage path. */
+export interface StoredFrame {
+  t: number;
+  gcsPath: string;
+}
+
 /** UUIDv7 (time-ordered) primary key, generated in the app (PRD 8.2). */
 const id = () =>
   uuid()
@@ -140,6 +146,10 @@ export const styleDnas = pgTable(
     schemaVersion: integer().notNull(),
     data: jsonb().$type<StyleDNA>().notNull(),
     modelVersions: jsonb().$type<Record<string, string>>(),
+    /** Frames sampled for the vision model, stored in the assets bucket. */
+    frames: jsonb().$type<StoredFrame[]>().notNull().default([]),
+    /** True once the vision pass has filled the judgement fields (captions, labels, mood). */
+    judged: boolean().notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [unique('style_dnas_workspace_fingerprint_key').on(t.workspaceId, t.fingerprint)],
@@ -166,6 +176,7 @@ export const contentDnas = pgTable('content_dnas', {
     .references(() => assets.id),
   schemaVersion: integer().notNull(),
   data: jsonb().$type<ContentDNA>().notNull(),
+  frames: jsonb().$type<StoredFrame[]>().notNull().default([]),
   createdAt: createdAt(),
 });
 

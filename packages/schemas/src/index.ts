@@ -5,3 +5,4 @@ export * from './edit-plan.js';
 export { JSON_SCHEMAS } from './json-schemas.js';
 export * from './api.js';
 export * from './pipeline.js';
+export * from './jobs.js';

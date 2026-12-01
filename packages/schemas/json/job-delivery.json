@@ -30,6 +30,13 @@
     "progressUrl": {
       "type": "string",
       "format": "uri"
+    },
+    "input": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
     }
   },
   "required": [
@@ -37,7 +44,8 @@
     "generationId",
     "type",
     "attempt",
-    "progressUrl"
+    "progressUrl",
+    "input"
   ],
   "additionalProperties": false,
   "title": "JobDelivery"

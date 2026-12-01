@@ -17,6 +17,10 @@ const schemas = {
   'job-delivery': 'job_delivery',
   'job-progress-report': 'job_progress_report',
   'job-failure': 'job_failure',
+  'analyze-ref-input': 'analyze_ref_input',
+  'analyze-ref-result': 'analyze_ref_result',
+  'analyze-src-input': 'analyze_src_input',
+  'analyze-src-result': 'analyze_src_result',
 };
 
 for (const [name, module] of Object.entries(schemas)) {
@@ -46,6 +50,10 @@ for (const [name, module] of Object.entries(schemas)) {
 writeFileSync(
   join(outDir, '__init__.py'),
   '"""Pydantic models generated from @replicut/schemas. Do not edit."""\n\n' +
+    'from .analyze_ref_input import AnalyzeRefInput\n' +
+    'from .analyze_ref_result import AnalyzeRefResult\n' +
+    'from .analyze_src_input import AnalyzeSrcInput\n' +
+    'from .analyze_src_result import AnalyzeSrcResult\n' +
     'from .content_dna import ContentDNA\n' +
     'from .edit_plan import EditPlan\n' +
     'from .job_delivery import JobDelivery\n' +
@@ -53,6 +61,10 @@ writeFileSync(
     'from .job_progress_report import JobProgressReport\n' +
     'from .style_dna import StyleDNA\n\n' +
     '__all__ = [\n' +
+    '    "AnalyzeRefInput",\n' +
+    '    "AnalyzeRefResult",\n' +
+    '    "AnalyzeSrcInput",\n' +
+    '    "AnalyzeSrcResult",\n' +
     '    "ContentDNA",\n' +
     '    "EditPlan",\n' +
     '    "JobDelivery",\n' +

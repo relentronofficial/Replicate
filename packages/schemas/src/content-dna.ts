@@ -24,6 +24,17 @@ export const Silence = z
   .refine(...endNotBeforeStart)
   .meta({ id: 'Silence' });
 
+/** Largest face at one moment, in 0-1 frame coordinates (drives face-aware 9:16 crop, RN-2). */
+export const FacePoint = z
+  .strictObject({
+    t: Seconds,
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    w: z.number().min(0).max(1),
+    h: z.number().min(0).max(1),
+  })
+  .meta({ id: 'FacePoint' });
+
 export const ContentDNA = z
   .strictObject({
     version: z.literal(1),

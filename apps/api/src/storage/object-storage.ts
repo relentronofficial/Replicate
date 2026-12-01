@@ -30,6 +30,8 @@ export interface ObjectStorage {
   createReadUrl(ref: ObjectRef, ttlSec: number): Promise<string>;
   /** Streams the object's bytes. */
   read(ref: ObjectRef): Promise<ReadableStream<Uint8Array>>;
+  /** Writes a small object in one request (frames, LUTs); media goes through resumable uploads. */
+  put(ref: ObjectRef, body: Uint8Array | string, contentType: string): Promise<void>;
 }
 
 export function toGsUri(ref: ObjectRef): string {

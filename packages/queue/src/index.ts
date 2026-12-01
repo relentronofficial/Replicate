@@ -2,6 +2,7 @@ export {
   JobQueue,
   PROGRESS_CHANNEL,
   notify,
+  type DbOrTx,
   type Job,
   type QueueOptions,
   type FailOutcome,
@@ -14,4 +15,5 @@ export {
   type DispatcherOptions,
   type JobHandler,
   type ReportProgress,
+  type StageHooks,
 } from './dispatcher.js';

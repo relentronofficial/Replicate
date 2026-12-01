@@ -80,6 +80,20 @@ export class FakeGcsStorage implements ObjectStorage {
     return `${this.objectUrl(this.opts.publicUrl, ref)}?alt=media`;
   }
 
+  async put(ref: ObjectRef, body: Uint8Array | string, contentType: string): Promise<void> {
+    const url = new URL(
+      `${this.opts.internalUrl}/upload/storage/v1/b/${encodeURIComponent(ref.bucket)}/o`,
+    );
+    url.searchParams.set('uploadType', 'media');
+    url.searchParams.set('name', ref.key);
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': contentType },
+      body,
+    });
+    if (!res.ok) throw new Error(`put object: HTTP ${res.status}`);
+  }
+
   async read(ref: ObjectRef): Promise<ReadableStream<Uint8Array>> {
     const res = await fetch(this.internalReadUrl(ref));
     if (!res.ok || !res.body) throw new Error(`read object: HTTP ${res.status}`);

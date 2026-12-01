@@ -23,6 +23,7 @@ const delivery = (type: string) => ({
   type,
   attempt: 1,
   progressUrl,
+  input: {},
 });
 
 describe('stub render job', () => {

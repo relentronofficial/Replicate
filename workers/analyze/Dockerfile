@@ -11,11 +11,11 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-editable
 
 FROM python:3.12-slim-trixie
-# FFmpeg 7 for probing and frame extraction (used from roadmap task 5 on).
+# FFmpeg 7 for decoding; libEGL/GLES are loaded by MediaPipe even on CPU.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg \
+ && apt-get install -y --no-install-recommends ffmpeg libegl1 libgles2 \
  && rm -rf /var/lib/apt/lists/* \
- && useradd --system --uid 10001 app
+ && useradd --system --create-home --uid 10001 app
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
 USER app

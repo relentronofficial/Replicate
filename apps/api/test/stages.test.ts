@@ -1,0 +1,173 @@
+import { readFileSync } from 'node:fs';
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import {
+  LOCAL_USER_ID,
+  LOCAL_WORKSPACE_ID,
+  assets,
+  createDb,
+  generations,
+  projects,
+  references,
+  runMigrations,
+  seed,
+  styleDnas,
+} from '@replicut/db';
+import { Dispatcher, JobQueue, Pipeline, type JobHandler } from '@replicut/queue';
+import type { AnalyzeRefResult, StyleDNA } from '@replicut/schemas';
+import { eq } from 'drizzle-orm';
+import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { stageHooks } from '../src/dispatcher/stages.js';
+import { fromGsUri } from '../src/storage/object-storage.js';
+import { FakeGcsStorage } from '../src/storage/fake-gcs.js';
+
+const ASSETS = 'replicut-assets';
+let pgc: StartedPostgreSqlContainer;
+let gcs: StartedTestContainer;
+let handle: ReturnType<typeof createDb>;
+let storage: FakeGcsStorage;
+let pipeline: Pipeline;
+let queue: JobQueue;
+
+const styleFixture = JSON.parse(
+  readFileSync(
+    new URL('../../../packages/schemas/fixtures/valid/style-dna.prd.json', import.meta.url),
+    'utf8',
+  ),
+) as StyleDNA;
+const tinyJpeg = Buffer.from('ffd8ffe000104a46494600', 'hex').toString('base64');
+
+beforeAll(async () => {
+  [pgc, gcs] = await Promise.all([
+    new PostgreSqlContainer('postgres:16-alpine').start(),
+    new GenericContainer('fsouza/fake-gcs-server:1.52')
+      .withCommand(['-scheme=http', '-port=4443', '-backend=memory'])
+      .withExposedPorts(4443)
+      .withWaitStrategy(Wait.forListeningPorts())
+      .start(),
+  ]);
+  const url = `http://${gcs.getHost()}:${gcs.getMappedPort(4443)}`;
+  storage = new FakeGcsStorage({ internalUrl: url, publicUrl: url });
+  await storage.ensureBucket(ASSETS);
+  handle = createDb(pgc.getConnectionUri(), 4);
+  await runMigrations(handle.db);
+  await seed(handle.db);
+  queue = new JobQueue(handle.db, { backoffMs: () => 0 });
+  pipeline = new Pipeline(handle.db, queue);
+});
+
+afterAll(async () => {
+  await handle?.pool.end();
+  await Promise.all([pgc?.stop(), gcs?.stop()]);
+});
+
+async function project(referenceSha: string) {
+  const asset = async (kind: 'reference' | 'source', sha256: string) =>
+    (
+      await handle.db
+        .insert(assets)
+        .values({
+          workspaceId: LOCAL_WORKSPACE_ID,
+          kind,
+          gcsPath: `gs://replicut-uploads/${kind}-${sha256}.mp4`,
+          status: 'ready',
+          sha256,
+        })
+        .returning()
+    )[0]!;
+  const ref = await asset('reference', referenceSha);
+  const [reference] = await handle.db
+    .insert(references)
+    .values({ workspaceId: LOCAL_WORKSPACE_ID, assetId: ref.id })
+    .returning();
+  const [p] = await handle.db
+    .insert(projects)
+    .values({
+      workspaceId: LOCAL_WORKSPACE_ID,
+      referenceId: reference!.id,
+      sourceAssetId: (await asset('source', 'src')).id,
+      createdBy: LOCAL_USER_ID,
+    })
+    .returning();
+  return { projectId: p!.id, referenceId: reference!.id };
+}
+
+const ok: JobHandler = async () => ({});
+
+function dispatcher(analyzeRef: JobHandler) {
+  return new Dispatcher(
+    queue,
+    pipeline,
+    { analyze_ref: analyzeRef, analyze_src: ok, plan: ok, render: ok },
+    { hooks: stageHooks({ db: handle.db, storage, assetsBucket: ASSETS }) },
+  );
+}
+
+describe('analyze_ref stage', () => {
+  it('stores StyleDNA, frames and LUT once per fingerprint, then reuses it', async () => {
+    const inputs: Record<string, unknown>[] = [];
+    const analyzeRef: JobHandler = async (_job, _report, input) => {
+      inputs.push(input);
+      const result: AnalyzeRefResult = {
+        styleDna: styleFixture,
+        frames: [
+          { t: 0.5, jpegBase64: tinyJpeg },
+          { t: 1.5, jpegBase64: tinyJpeg },
+        ],
+        lutCube: 'LUT_3D_SIZE 2\n0 0 0\n',
+      };
+      return result;
+    };
+    const sha = 'a'.repeat(64);
+    const first = await project(sha);
+    const second = await project(sha); // same reference file uploaded again
+
+    for (const p of [first, second]) {
+      const gen = await pipeline.createGeneration({
+        workspaceId: LOCAL_WORKSPACE_ID,
+        projectId: p.projectId,
+      });
+      await dispatcher(analyzeRef).drain();
+      const [row] = await handle.db.select().from(generations).where(eq(generations.id, gen.id));
+      expect(row?.status).toBe('completed');
+    }
+
+    expect(inputs).toHaveLength(1); // cache hit: the second generation made no analysis
+    expect(String(inputs[0]?.['mediaUrl'])).toContain('reference-');
+    const stored = await handle.db.select().from(styleDnas).where(eq(styleDnas.fingerprint, sha));
+    expect(stored).toHaveLength(1);
+    const dna = stored[0]!;
+    expect(dna.frames.map((f) => f.t)).toEqual([0.5, 1.5]);
+    const frameBytes = await new Response(
+      await storage.read(fromGsUri(dna.frames[0]!.gcsPath)),
+    ).arrayBuffer();
+    expect(Buffer.from(frameBytes).toString('base64')).toBe(tinyJpeg);
+    expect(dna.data.visual !== 'unknown' && dna.data.visual.lut3d).toBe(
+      `gs://${ASSETS}/luts/${dna.id}.cube`,
+    );
+
+    for (const p of [first, second]) {
+      const [ref] = await handle.db
+        .select()
+        .from(references)
+        .where(eq(references.id, p.referenceId));
+      expect(ref?.styleDnaId).toBe(dna.id);
+    }
+  });
+
+  it('fails the generation without retrying when the worker returns a malformed result', async () => {
+    let calls = 0;
+    const p = await project('b'.repeat(64));
+    const gen = await pipeline.createGeneration({
+      workspaceId: LOCAL_WORKSPACE_ID,
+      projectId: p.projectId,
+    });
+    await dispatcher(async () => {
+      calls++;
+      return { styleDna: { version: 2 } };
+    }).drain();
+    const [row] = await handle.db.select().from(generations).where(eq(generations.id, gen.id));
+    expect(row).toMatchObject({ status: 'failed', errorCode: 'BAD_RESULT' });
+    expect(calls).toBe(1);
+  });
+});

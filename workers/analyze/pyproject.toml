@@ -5,7 +5,13 @@ description = "Replicut analyzer worker: reference (StyleDNA) and source (Conten
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115",
+    "librosa>=1.0.1",
+    "mediapipe>=1.2.3",
+    "numpy>=2.5.5",
+    "opencv-python-headless>=5.1.0.95",
     "pydantic>=2.9",
+    "scenedetect>=0.7.3",
+    "scikit-learn>=1.9.1",
     "uvicorn[standard]>=0.32",
 ]
 
@@ -27,6 +33,10 @@ packages = ["src/replicut_analyze"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "slow: long-running performance tests (deselect with -m 'not slow')",
+    "asr: needs a downloadable speech model",
+]
 
 [tool.ruff]
 line-length = 100
@@ -41,3 +51,7 @@ python_version = "3.12"
 strict = true
 packages = ["replicut_analyze"]
 mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["scenedetect.*", "sklearn.*", "mediapipe.*"]
+ignore_missing_imports = true

@@ -1,5 +1,6 @@
 import { ContentDNA } from './content-dna.js';
 import { EditPlan } from './edit-plan.js';
+import { AnalyzeRefInput, AnalyzeRefResult, AnalyzeSrcInput, AnalyzeSrcResult } from './jobs.js';
 import { JobDelivery, JobFailure, JobProgressReport } from './pipeline.js';
 import { StyleDNA } from './style-dna.js';
 
@@ -11,4 +12,8 @@ export const JSON_SCHEMAS = {
   'job-delivery': JobDelivery,
   'job-progress-report': JobProgressReport,
   'job-failure': JobFailure,
+  'analyze-ref-input': AnalyzeRefInput,
+  'analyze-ref-result': AnalyzeRefResult,
+  'analyze-src-input': AnalyzeSrcInput,
+  'analyze-src-result': AnalyzeSrcResult,
 } as const;

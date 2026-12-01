@@ -1,0 +1,115 @@
+import { z } from 'zod';
+import { ContentDNA } from './content-dna.js';
+import { EditPlan } from './edit-plan.js';
+import { StyleDNA } from './style-dna.js';
+
+/**
+ * Job inputs and results (dispatcher ↔ workers). The dispatcher prepares inputs from the database
+ * and storage and saves results; workers never touch the database.
+ */
+
+/** A frame sampled for the vision model: JPEG, ≤512 px long side (PRD 7.7). */
+export const SampledFrame = z
+  .object({ t: z.number().nonnegative(), jpegBase64: z.string().min(1) })
+  .meta({ id: 'SampledFrame' });
+export type SampledFrame = z.infer<typeof SampledFrame>;
+
+export const AnalyzeRefInput = z.object({ mediaUrl: z.url() }).meta({ title: 'AnalyzeRefInput' });
+export type AnalyzeRefInput = z.infer<typeof AnalyzeRefInput>;
+
+export const AnalyzeRefResult = z
+  .object({
+    /** Measured StyleDNA; judgement fields are "unknown" until the planner's vision pass. */
+    styleDna: StyleDNA,
+    /** ≤24 frames for the vision model (PRD 7.7). */
+    frames: z.array(SampledFrame).max(24),
+    /** .cube LUT reproducing the measured look, or null without a visual measurement. */
+    lutCube: z.string().nullable(),
+  })
+  .meta({ title: 'AnalyzeRefResult' });
+export type AnalyzeRefResult = z.infer<typeof AnalyzeRefResult>;
+
+export const AnalyzeSrcInput = z.object({ mediaUrl: z.url() }).meta({ title: 'AnalyzeSrcInput' });
+export type AnalyzeSrcInput = z.infer<typeof AnalyzeSrcInput>;
+
+export const AnalyzeSrcResult = z
+  .object({
+    /** ContentDNA without story beats or key phrases (the planner adds them). */
+    contentDna: ContentDNA,
+    /** ≤12 frames for the vision model (PRD 7.7). */
+    frames: z.array(SampledFrame).max(12),
+  })
+  .meta({ title: 'AnalyzeSrcResult' });
+export type AnalyzeSrcResult = z.infer<typeof AnalyzeSrcResult>;
+
+export const AiRole = z.enum(['vision', 'reasoning', 'fast', 'judge']);
+export type AiRole = z.infer<typeof AiRole>;
+
+export const ModelRoute = z.object({
+  role: AiRole,
+  priority: z.number().int(),
+  modelId: z.string().min(1),
+});
+export type ModelRoute = z.infer<typeof ModelRoute>;
+
+/** One model call, logged to `ai_calls` by the dispatcher (PRD 7.3). */
+export const AiCallLog = z.object({
+  role: AiRole,
+  modelId: z.string(),
+  promptRef: z.string(),
+  tokensIn: z.number().int().nonnegative().nullable(),
+  tokensOut: z.number().int().nonnegative().nullable(),
+  costUsd: z.number().nonnegative().nullable(),
+  latencyMs: z.number().int().nonnegative(),
+  ok: z.boolean(),
+  error: z.string().nullable(),
+});
+export type AiCallLog = z.infer<typeof AiCallLog>;
+
+export const CaptionScript = z.enum(['latn', 'taml', 'mixed']);
+
+export const PlanInput = z.object({
+  styleDna: StyleDNA,
+  contentDna: ContentDNA,
+  /** Internal URLs of the sampled reference and source frames. */
+  referenceFrameUrls: z.array(z.url()).max(24),
+  sourceFrameUrls: z.array(z.url()).max(12),
+  models: z.array(ModelRoute),
+  captionScript: CaptionScript,
+  /** False when this StyleDNA's judgement fields were already filled (cache hit). */
+  judgeStyle: z.boolean(),
+});
+export type PlanInput = z.infer<typeof PlanInput>;
+
+export const PlanResult = z.object({
+  editPlan: EditPlan,
+  /** StyleDNA with judgement fields filled when `judgeStyle` was true. */
+  styleDna: StyleDNA,
+  /** ContentDNA with story beats and key phrases. */
+  contentDna: ContentDNA,
+  aiCalls: z.array(AiCallLog),
+});
+export type PlanResult = z.infer<typeof PlanResult>;
+
+export const RenderInput = z.object({
+  sourceUrl: z.url(),
+  editPlan: EditPlan,
+  /** Face track of the source for face-aware cropping. */
+  faceTrack: z.array(
+    z.object({ t: z.number(), x: z.number(), y: z.number(), w: z.number(), h: z.number() }),
+  ),
+  lutUrl: z.url().nullable(),
+  musicUrl: z.url().nullable(),
+  /** Resumable upload session for the finished MP4. */
+  outputUploadUrl: z.url(),
+});
+export type RenderInput = z.infer<typeof RenderInput>;
+
+export const RenderResult = z.object({
+  bytes: z.number().int().positive(),
+  durationSec: z.number().positive(),
+  width: z.number().int(),
+  height: z.number().int(),
+  fps: z.number().positive(),
+});
+export type RenderResult = z.infer<typeof RenderResult>;

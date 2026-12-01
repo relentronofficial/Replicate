@@ -71,9 +71,10 @@ export class Pipeline {
   }
 
   /** A job succeeded: queue the next stage, or complete the generation after the last one. */
-  async jobSucceeded(job: Job): Promise<boolean> {
+  async jobSucceeded(job: Job, persist?: (tx: DbOrTx) => Promise<void>): Promise<boolean> {
     return this.db.transaction(async (tx) => {
       if (!(await this.queue.succeed(tx, job))) return false;
+      if (persist) await persist(tx);
       const next = nextStage(job.type);
       if (next) {
         await this.queue.enqueue(tx, { generationId: job.generationId, type: next });

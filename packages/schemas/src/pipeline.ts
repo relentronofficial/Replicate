@@ -109,6 +109,8 @@ export const JobDelivery = z
     attempt: z.number().int().positive(),
     /** Where the worker POSTs JobProgressReport bodies while it runs. */
     progressUrl: z.url(),
+    /** Job input; its schema depends on `type` (see jobs.ts). */
+    input: z.record(z.string(), z.unknown()),
   })
   .meta({ title: 'JobDelivery' });
 export type JobDelivery = z.infer<typeof JobDelivery>;

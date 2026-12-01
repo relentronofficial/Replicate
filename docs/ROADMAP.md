@@ -75,12 +75,12 @@ API endpoints `POST /v1/workspaces/:wid/uploads` (signed resumable URL against f
 
 ### 7. Reference analyzer: deterministic measurements
 
-Python analyze worker: shot boundaries (PySceneDetect), shot-length stats and cuts/min, luma/chroma histograms, Lab palette (k-means), contrast/saturation/temperature, face boxes (MediaPipe), zoom/shake from optical flow, flash from luma spikes, BPM/energy/onsets (librosa). Writes the measured part of StyleDNA; judgement fields set to `"unknown"`. Skips analysis when a StyleDNA for the fingerprint exists.
+Python analyze worker: shot boundaries (PySceneDetect), shot-length stats and cuts/min, luma/chroma histograms, Lab palette (k-means), contrast/saturation/temperature, face boxes (MediaPipe), zoom/shake from optical flow, flash from luma spikes, BPM/energy/onsets (librosa). Writes the measured part of StyleDNA; judgement fields set to `"unknown"`. Skips analysis when a StyleDNA for the fingerprint exists. Implemented: the dispatcher prepares each job's input and saves its result (workers stay database-free); MediaPipe uses the vendored BlazeFace model. Transitions are measured only as cut/flash shares, and music mood, captions and structure stay `"unknown"` until the model pass (task 9).
 
-- [ ] pytest on synthetic fixture clips: a clip with N hard cuts at known times yields N cuts within ±1 frame; a solid-colour clip yields that colour as the dominant palette entry; a click track at 120 BPM yields 120 ± 2.
-- [ ] Output validates against the generated pydantic StyleDNA model.
-- [ ] Re-running on the same reference fingerprint makes no new analysis (cache hit asserted).
-- [ ] A 90 s reference analyses in under 2 minutes on a laptop-class CPU (timed in a test marked `slow`).
+- [x] pytest on synthetic fixture clips: a clip with N hard cuts at known times yields N cuts within ±1 frame; a solid-colour clip yields that colour as the dominant palette entry; a click track at 120 BPM yields 120 ± 2.
+- [x] Output validates against the generated pydantic StyleDNA model.
+- [x] Re-running on the same reference fingerprint makes no new analysis (cache hit asserted).
+- [x] A 90 s reference analyses in under 2 minutes on a laptop-class CPU (timed in a test marked `slow`; 13 s in the dev container).
 
 ### 8. Source analyzer: ContentDNA
 

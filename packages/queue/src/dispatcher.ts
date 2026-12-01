@@ -1,12 +1,27 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { JobFailure, type JobDelivery, type JobType } from '@replicut/schemas';
 import type { Pipeline } from './pipeline.js';
-import type { Job, JobQueue } from './queue.js';
+import type { DbOrTx, Job, JobQueue } from './queue.js';
 
 export type ReportProgress = (step: string, pct: number) => Promise<void>;
 
-/** Runs one job. Resolve on success; throw (ideally a JobError) on failure. */
-export type JobHandler = (job: Job, reportProgress: ReportProgress) => Promise<void>;
+/**
+ * Runs one job and resolves with the worker's result (passed to the stage's `persist`).
+ * Throw (ideally a JobError) on failure.
+ */
+export type JobHandler = (
+  job: Job,
+  reportProgress: ReportProgress,
+  input: Record<string, unknown>,
+) => Promise<unknown>;
+
+/** How a stage gets its input and saves its result; the database side of a worker. */
+export interface StageHooks {
+  /** Input for the worker, or `skip` when the stage's result already exists (a cache hit). */
+  prepare(job: Job): Promise<{ input: Record<string, unknown> } | { skip: true }>;
+  /** Saves the worker's result, in the transaction that marks the job succeeded. */
+  persist(tx: DbOrTx, job: Job, output: unknown): Promise<void>;
+}
 
 /** A failure with a stable code; `retryable: false` fails the generation at once. */
 export class JobError extends Error {
@@ -23,6 +38,8 @@ export interface DispatcherOptions {
   /** How often the stuck-job sweeper runs (PRD 5.2: every 5 min). */
   sweepMs?: number;
   log?: (msg: string, data?: Record<string, unknown>) => void;
+  /** Input and persistence per stage; stages without hooks get `{}` and save nothing. */
+  hooks?: Partial<Record<JobType, StageHooks>>;
 }
 
 /**
@@ -38,6 +55,7 @@ export class Dispatcher {
   private readonly concurrency: number;
   private readonly sweepMs: number;
   private readonly log: NonNullable<DispatcherOptions['log']>;
+  private readonly hooks: Partial<Record<JobType, StageHooks>>;
 
   constructor(
     private readonly queue: JobQueue,
@@ -49,6 +67,7 @@ export class Dispatcher {
     this.concurrency = opts.concurrency ?? 4;
     this.sweepMs = opts.sweepMs ?? 5 * 60 * 1000;
     this.log = opts.log ?? (() => {});
+    this.hooks = opts.hooks ?? {};
   }
 
   /** Claims and runs one due job. Returns false when nothing was due. */
@@ -113,6 +132,13 @@ export class Dispatcher {
     await this.pipeline.jobStarted(job);
     this.log('job started', { jobId: job.id, type: job.type, attempt: job.attempt });
     try {
+      const hooks = this.hooks[job.type];
+      const prepared = hooks ? await hooks.prepare(job) : { input: {} };
+      if ('skip' in prepared) {
+        await this.pipeline.jobSucceeded(job);
+        this.log('job skipped (result exists)', { jobId: job.id, type: job.type });
+        return;
+      }
       if (!handler) {
         throw new JobError({
           code: 'NO_HANDLER',
@@ -120,10 +146,17 @@ export class Dispatcher {
           retryable: false,
         });
       }
-      await handler(job, async (step, pct) => {
-        await this.queue.progress(job.id, step, pct);
-      });
-      await this.pipeline.jobSucceeded(job);
+      const output = await handler(
+        job,
+        async (step, pct) => {
+          await this.queue.progress(job.id, step, pct);
+        },
+        prepared.input,
+      );
+      await this.pipeline.jobSucceeded(
+        job,
+        hooks ? (tx) => hooks.persist(tx, job, output) : undefined,
+      );
       this.log('job succeeded', { jobId: job.id, type: job.type });
     } catch (err) {
       const failure =
@@ -147,13 +180,14 @@ export function httpJobHandler(opts: {
   callbackUrl: string;
   timeoutMs: number;
 }): JobHandler {
-  return async (job) => {
+  return async (job, _report, input) => {
     const delivery: JobDelivery = {
       jobId: job.id,
       generationId: job.generationId,
       type: job.type,
       attempt: job.attempt,
       progressUrl: `${opts.callbackUrl}/internal/jobs/${job.id}/progress`,
+      input,
     };
     let res: Response;
     try {
@@ -170,7 +204,7 @@ export function httpJobHandler(opts: {
         retryable: true,
       });
     }
-    if (res.ok) return;
+    if (res.ok) return res.json().catch(() => null);
     const body: unknown = await res.json().catch(() => null);
     const parsed = JobFailure.safeParse(body);
     throw new JobError(

@@ -1,7 +1,9 @@
 import { createDb } from '@replicut/db';
 import { Dispatcher, JobQueue, Pipeline, httpJobHandler } from '@replicut/queue';
 import { z } from 'zod';
+import { FakeGcsStorage } from '../storage/fake-gcs.js';
 import { buildDispatcherApp } from './app.js';
+import { stageHooks } from './stages.js';
 
 const env = z
   .object({
@@ -14,12 +16,16 @@ const env = z
     PLANNER_URL: z.url().default('http://localhost:8002'),
     RENDER_URL: z.url().default('http://localhost:8003'),
     CONCURRENCY: z.coerce.number().int().positive().default(4),
+    STORAGE_URL: z.url().default('http://localhost:4443'),
+    ASSETS_BUCKET: z.string().min(3).default('replicut-assets'),
   })
   .parse(process.env);
 
 const { db, pool } = createDb(env.DATABASE_URL, env.CONCURRENCY + 2);
 const queue = new JobQueue(db);
 const pipeline = new Pipeline(db, queue);
+const storage = new FakeGcsStorage({ internalUrl: env.STORAGE_URL, publicUrl: env.STORAGE_URL });
+await storage.ensureBucket(env.ASSETS_BUCKET);
 const app = buildDispatcherApp(queue);
 
 const handler = (workerUrl: string, timeoutMin: number) =>
@@ -35,7 +41,11 @@ const dispatcher = new Dispatcher(
     plan: handler(env.PLANNER_URL, 10),
     render: handler(env.RENDER_URL, 60),
   },
-  { concurrency: env.CONCURRENCY, log: (msg, data) => app.log.info(data ?? {}, msg) },
+  {
+    concurrency: env.CONCURRENCY,
+    log: (msg, data) => app.log.info(data ?? {}, msg),
+    hooks: stageHooks({ db, storage, assetsBucket: env.ASSETS_BUCKET }),
+  },
 );
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

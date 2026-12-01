@@ -77,9 +77,12 @@ services:
       ANALYZE_URL: http://analyze:8001
       PLANNER_URL: http://planner:8002
       RENDER_URL: http://render:8003
+      STORAGE_URL: http://storage:4443
+      ASSETS_BUCKET: replicut-assets
     depends_on:
       migrate: { condition: service_completed_successfully }
       analyze: { condition: service_healthy }
+      storage: { condition: service_started }
       planner: { condition: service_healthy }
       render: { condition: service_healthy }
     healthcheck:
