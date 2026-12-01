@@ -106,11 +106,16 @@ async function upload(kind, path) {
   return assetId;
 }
 
+// Make every clip first, so slow encoding never sits between API calls.
+const media = pairs.map((pair) => ({
+  ref: makeReference(pair.name, pair.reference),
+  src: makeSource(pair.name, pair.source),
+}));
+
 const results = [];
-for (const pair of pairs) {
+for (const [i, pair] of pairs.entries()) {
   process.stdout.write(`${pair.name}: `);
-  const ref = makeReference(pair.name, pair.reference);
-  const src = makeSource(pair.name, pair.source);
+  const { ref, src } = media[i];
   const [refId, srcId] = await Promise.all([upload('reference', ref), upload('source', src)]);
   const uploaded = Date.now(); // both uploads complete (PRD 1 goal: first preview < 5 min)
   const project = await api('/projects', { referenceAssetId: refId, sourceAssetId: srcId });

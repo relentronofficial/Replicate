@@ -34,6 +34,24 @@ env:
   DATASET: ${{ inputs.dataset || 'workers/analyze/tests/fixtures' }}
 
 jobs:
+  # Current OpenRouter catalogue (public, no key): audio-input models and planner candidates.
+  catalog:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-eval]') || contains(github.event.head_commit.message, '[models]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: List models
+        run: |
+          curl -sf https://openrouter.ai/api/v1/models > models.json
+          node -e '
+            const { data } = require("./models.json");
+            const row = (m) => `${m.id} | in: ${(m.architecture?.input_modalities ?? []).join(",")} | ctx: ${m.context_length} | $/M in: ${(Number(m.pricing?.prompt ?? 0) * 1e6).toFixed(2)} out: ${(Number(m.pricing?.completion ?? 0) * 1e6).toFixed(2)} | params: ${(m.supported_parameters ?? []).includes("response_format") ? "json" : "-"}`;
+            const audio = data.filter((m) => (m.architecture?.input_modalities ?? []).includes("audio"));
+            const vendors = /^(google|anthropic|openai|qwen|meta-llama|mistralai|deepseek)\//;
+            const recent = data.filter((m) => vendors.test(m.id)).sort((a, b) => (b.created ?? 0) - (a.created ?? 0)).slice(0, 60);
+            console.log(`AUDIO INPUT (${audio.length})`); audio.forEach((m) => console.log("A " + row(m)));
+            console.log("RECENT MAJOR-VENDOR MODELS"); recent.forEach((m) => console.log("R " + row(m)));
+          ' | tee -a "$GITHUB_STEP_SUMMARY"
+
   asr:
     if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-eval]') }}
     runs-on: ubuntu-latest
