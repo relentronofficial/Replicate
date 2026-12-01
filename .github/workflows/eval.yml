@@ -1,7 +1,7 @@
 name: Model evaluation
 
 # Manual: Actions -> Model evaluation -> Run workflow (once this file is on the default branch),
-# or a push whose commit message contains [run-eval]. Needs the repository secret
+# or a push whose commit message contains [run-eval] ([run-asr]: speech comparison only). Needs the repository secret
 # OPENROUTER_API_KEY. Spends OpenRouter credit, so ordinary pushes and PRs never run it.
 on:
   push:
@@ -53,7 +53,7 @@ jobs:
           ' | tee -a "$GITHUB_STEP_SUMMARY"
 
   asr:
-    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-eval]') }}
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-eval]') || contains(github.event.head_commit.message, '[run-asr]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

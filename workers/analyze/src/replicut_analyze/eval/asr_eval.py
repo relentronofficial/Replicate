@@ -20,6 +20,7 @@ import os
 import re
 import time
 import unicodedata
+import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
@@ -135,8 +136,11 @@ def whisper_transcriber(model: str, language: str | None) -> Transcriber:
 def parse_openrouter_words(content: str) -> list[Word]:
     fenced = re.search(r"```(?:json)?\s*(.*?)```", content, re.S)
     data: Any = json.loads(fenced.group(1) if fenced else content)
+    items = (
+        data if isinstance(data, list) else data.get("words", [])
+    )  # some models omit the wrapper
     out: list[Word] = []
-    for item in data.get("words", []):
+    for item in items:
         try:
             s, e = float(item["s"]), float(item["e"])
             out.append(Word(str(item["w"]), round(s, 3), round(max(e, s), 3)))
@@ -157,6 +161,7 @@ def openrouter_transcriber(
         body = {
             "model": model,
             "temperature": 0,
+            "max_tokens": 2048,  # a looping model must not run up the bill
             "usage": {"include": True},
             "provider": {"data_collection": "deny"},
             "response_format": {"type": "json_object"},
@@ -176,19 +181,29 @@ def openrouter_transcriber(
                 }
             ],
         }
-        request = urllib.request.Request(
-            OPENROUTER_URL,
-            data=json.dumps(body).encode(),
-            headers={
-                "authorization": f"Bearer {api_key}",
-                "content-type": "application/json",
-                "http-referer": "https://replicut.ai",
-                "x-title": "Replicut ASR eval",
-            },
-            method="POST",
-        )
-        with opener(request) as response:
-            reply = json.loads(response.read())
+
+        def send(payload: dict[str, Any]) -> Any:
+            request = urllib.request.Request(
+                OPENROUTER_URL,
+                data=json.dumps(payload).encode(),
+                headers={
+                    "authorization": f"Bearer {api_key}",
+                    "content-type": "application/json",
+                    "http-referer": "https://replicut.ai",
+                    "x-title": "Replicut ASR eval",
+                },
+                method="POST",
+            )
+            with opener(request) as response:
+                return json.loads(response.read())
+
+        try:
+            reply = send(body)
+        except urllib.error.HTTPError as err:
+            if err.code != 400:
+                raise
+            # Some audio models reject response_format; ask for JSON in the prompt only.
+            reply = send({k: v for k, v in body.items() if k != "response_format"})
         content = reply["choices"][0]["message"]["content"] or ""
         cost = reply.get("usage", {}).get("cost")
         return parse_openrouter_words(content), float(cost) if cost is not None else None

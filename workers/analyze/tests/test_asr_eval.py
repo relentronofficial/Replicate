@@ -33,6 +33,39 @@ def test_parse_openrouter_words_accepts_fenced_json_and_skips_bad_items() -> Non
     assert asr_eval.parse_openrouter_words(content) == [Word("vanakkam", 0.1, 0.6)]
 
 
+def test_parse_openrouter_words_accepts_a_bare_list() -> None:
+    assert asr_eval.parse_openrouter_words('[{"w":"start","s":1,"e":1.4}]') == [
+        Word("start", 1, 1.4)
+    ]
+
+
+def test_openrouter_retries_without_response_format_after_a_400() -> None:
+    import urllib.error
+
+    bodies: list[dict[str, Any]] = []
+
+    class Reply(BytesIO):
+        def __enter__(self) -> "Reply":
+            return self
+
+        def __exit__(self, *a: object) -> None:
+            pass
+
+    def opener(request: Any) -> Reply:
+        body = json.loads(request.data)
+        bodies.append(body)
+        if "response_format" in body:
+            raise urllib.error.HTTPError(request.full_url, 400, "Bad Request", {}, None)  # type: ignore[arg-type]
+        content = '{"words":[{"w":"please","s":0.5,"e":1.0}]}'
+        return Reply(json.dumps({"choices": [{"message": {"content": content}}]}).encode())
+
+    run = asr_eval.openrouter_transcriber("openai/audio", "Latin", "k", opener)
+    words, _ = run(FIXTURES / "labelled_speech.wav")
+    assert [("response_format" in b) for b in bodies] == [True, False]
+    assert bodies[0]["max_tokens"] == 2048
+    assert words == [Word("please", 0.5, 1.0)]
+
+
 def test_openrouter_request_sends_audio_and_reads_cost() -> None:
     sent: dict[str, Any] = {}
 
