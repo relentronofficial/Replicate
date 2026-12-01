@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import { ContentDNA, EditPlan, STYLE_DIMENSIONS, StyleDNA } from '../src/index.js';
+import {
+  ContentDNA,
+  EditPlan,
+  KNOWN_STEPS,
+  STEP_LABELS,
+  STYLE_DIMENSIONS,
+  StyleDNA,
+} from '../src/index.js';
 import { type SchemaName, loadFixtures } from './fixtures.js';
 
 const schemas: Record<SchemaName, z.ZodType> = {
@@ -84,5 +91,12 @@ describe('time ranges', () => {
       segments: [{ src: 'source', in: 4, out: 4, speed: 1, crop: { mode: 'center', scale: 1 } }],
     };
     expect(EditPlan.safeParse(doc).success).toBe(false);
+  });
+});
+
+describe('step labels', () => {
+  it.each([...KNOWN_STEPS])('%s has English and Tanglish labels', (step) => {
+    expect(STEP_LABELS[step]?.en).toBeTruthy();
+    expect(STEP_LABELS[step]?.['ta-Latn']).toBeTruthy();
   });
 });

@@ -49,6 +49,12 @@ export type Label = z.infer<typeof Label>;
  */
 export const STEP_LABELS: Record<string, Label> = {
   queued: { en: 'Waiting to start', 'ta-Latn': 'Start panna wait pannrom' },
+  downloading: { en: 'Fetching your video', 'ta-Latn': 'Video-va edukkirom' },
+  finding_faces: { en: 'Finding faces', 'ta-Latn': 'Mugangalai kandupidikkirom' },
+  measuring_motion: { en: 'Measuring camera motion', 'ta-Latn': 'Camera movement alakkirom' },
+  finding_beats_music: { en: 'Finding the music beat', 'ta-Latn': 'Music beat kandupidikkirom' },
+  finding_silences: { en: 'Finding pauses', 'ta-Latn': 'Silence-a kandupidikkirom' },
+  uploading: { en: 'Saving your Reel', 'ta-Latn': 'Ungal Reel-a save pannrom' },
   sampling_frames: { en: 'Sampling frames', 'ta-Latn': 'Frames edukkirom' },
   detecting_cuts: { en: 'Detecting cuts', 'ta-Latn': 'Cuts kandupidikkirom' },
   measuring_color: { en: 'Measuring colour', 'ta-Latn': 'Colour alakkirom' },
@@ -64,6 +70,28 @@ export const STEP_LABELS: Record<string, Label> = {
   completed: { en: 'Your Reel is ready', 'ta-Latn': 'Ungal Reel ready!' },
   failed: { en: 'Something went wrong', 'ta-Latn': 'Edho thappu aagiduchu' },
 };
+
+/** Every step a worker reports; each needs a label above (checked by a test). */
+export const KNOWN_STEPS = [
+  'queued',
+  'downloading',
+  'sampling_frames',
+  'detecting_cuts',
+  'measuring_color',
+  'finding_faces',
+  'measuring_motion',
+  'finding_beats_music',
+  'transcribing',
+  'finding_silences',
+  'finding_beats',
+  'mapping_style',
+  'writing_plan',
+  'cutting',
+  'encoding',
+  'uploading',
+  'completed',
+  'failed',
+] as const;
 
 export function labelFor(step: string): Label {
   return STEP_LABELS[step] ?? { en: step, 'ta-Latn': step };
