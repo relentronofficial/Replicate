@@ -115,12 +115,12 @@ Render worker that takes a hand-written EditPlan and the source: cut/trim/concat
 
 ### 11. Captions, effects and transitions
 
-Captions in Latin Tanglish, Tamil script and mixed, with keyword highlight and the PRD caption styles, kept inside the Instagram safe zone. Effect and transition library (at least 12: punch zoom, shake, motion blur, flash, whip, zoom, flash transition, match-cut, …) each parameterised by intensity 0–1. Remotion for motion graphics, or FFmpeg + ASS if Remotion licensing is a concern (PRD 16.1).
+Captions in Latin Tanglish, Tamil script and mixed, with keyword highlight and the PRD caption styles, kept inside the Instagram safe zone. Effect and transition library (at least 12: punch zoom, shake, motion blur, flash, whip, zoom, flash transition, match-cut, …) each parameterised by intensity 0–1. Remotion for motion graphics, or FFmpeg + ASS if Remotion licensing is a concern (PRD 16.1). Implemented with FFmpeg + ASS (libass) and vendored OFL fonts, so no Remotion licence is needed. Snapshot baselines (`workers/render/test/snapshots`, re-record with `UPDATE_SNAPSHOTS=1`) were checked visually by the developer; the Tamil frames still need a Tamil reader.
 
-- [ ] Snapshot tests: a 2 s clip per effect and per caption style compared with approved frames at SSIM ≥ 0.98.
+- [x] Snapshot tests: a 2 s clip per effect and per caption style compared with approved frames at SSIM ≥ 0.98.
 - [ ] Tamil-script caption snapshot shows correct glyph shaping (approved frame reviewed by a Tamil reader).
-- [ ] Captions never enter the top 220 px or bottom 380 px (asserted from layout boxes).
-- [ ] Every effect type in the library is listed in a single registry used by both the renderer and the plan validator.
+- [x] Captions never enter the top 220 px or bottom 380 px (asserted from layout boxes).
+- [x] Every effect type in the library is listed in a single registry used by both the renderer and the plan validator.
 
 ## Phase 6: Planning and end-to-end pipeline (PRD 16.3 step 6)
 

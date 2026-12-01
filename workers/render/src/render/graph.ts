@@ -1,4 +1,5 @@
-import type { EditPlan } from '@replicut/schemas';
+import { overlapSec, planDurationSec, segmentFrames, type EditPlan } from '@replicut/schemas';
+import { TRANSITIONS, effectFilters } from './effects.js';
 
 /** Output format (PRD RN-7). */
 export const OUT = { w: 1080, h: 1920, fps: 30 } as const;
@@ -25,16 +26,34 @@ export interface GraphInputs {
   musicInput: number | null;
   /** Path of the .cube LUT, or null. */
   lutPath: string | null;
+  /** ASS captions to burn in, and the directory of the caption fonts. */
+  assPath: string | null;
+  fontsDir: string;
 }
 
 type Segment = EditPlan['segments'][number];
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
-/** Output frames a segment produces at 30 fps. */
-export function segmentFrames(s: Segment): number {
-  return Math.max(1, Math.round(((s.out - s.in) / s.speed) * OUT.fps));
+/** Escapes a path for a filtergraph option value in single quotes. */
+const filterPath = (p: string) =>
+  p.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
+
+/** Start and end of each segment in the output, with overlapping transitions. */
+export function segmentTimes(plan: EditPlan): { starts: number[]; ends: number[] } {
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let t = 0;
+  plan.segments.forEach((s, i) => {
+    const dur = segmentFrames(s) / OUT.fps;
+    starts.push(r3(t));
+    ends.push(r3(t + dur));
+    t += dur - overlapSec(plan, i);
+  });
+  return { starts, ends };
 }
+
+export { segmentFrames };
 
 /** atempo only accepts 0.5-2.0 per instance; chain instances for other speeds. */
 export function atempoChain(speed: number): string[] {
@@ -110,18 +129,29 @@ export function cropFilter(s: Segment, source: SourceInfo, track: FacePoint[]): 
   return `crop=${w}:${h}:x='max(0,min(${maxX},${x}))':y='max(0,min(${maxY},${y}))'`;
 }
 
-/** The whole filter graph: per-segment video/audio chains, concat, colour, music and ducking. */
+/** The whole filter graph: per-segment chains, joins, colour, captions, music and ducking. */
 export function buildGraph(inp: GraphInputs): { graph: string; video: string; audio: string } {
   const parts: string[] = [];
   const { plan, source } = inp;
   plan.segments.forEach((s, i) => {
     const frames = segmentFrames(s);
-    parts.push(
-      `[0:v]fps=${OUT.fps},trim=start=${r3(s.in)}:end=${r3(s.out)},setpts=(PTS-STARTPTS)/${r3(s.speed)},` +
-        `fps=${OUT.fps},${cropFilter(s, source, inp.faceTrack)},scale=${OUT.w}:${OUT.h}:flags=lanczos,setsar=1,` +
-        `trim=end_frame=${frames},format=yuv420p[v${i}]`,
-    );
     const seconds = r3(frames / OUT.fps);
+    const effects = effectFilters(s.effects, seconds);
+    parts.push(
+      [
+        `[0:v]fps=${OUT.fps}`,
+        `trim=start=${r3(s.in)}:end=${r3(s.out)}`,
+        `setpts=(PTS-STARTPTS)/${r3(s.speed)}`,
+        `fps=${OUT.fps}`,
+        cropFilter(s, source, inp.faceTrack),
+        `scale=${OUT.w}:${OUT.h}:flags=lanczos`,
+        'setsar=1',
+        ...effects,
+        `trim=end_frame=${frames}`,
+        'setpts=PTS-STARTPTS',
+        `format=yuv420p[v${i}]`,
+      ].join(','),
+    );
     if (source.hasAudio) {
       parts.push(
         [
@@ -138,24 +168,51 @@ export function buildGraph(inp: GraphInputs): { graph: string; video: string; au
       parts.push(`anullsrc=r=48000:cl=stereo,atrim=end=${seconds}[a${i}]`);
     }
   });
-  const n = plan.segments.length;
-  parts.push(
-    `${plan.segments.map((_, i) => `[v${i}][a${i}]`).join('')}concat=n=${n}:v=1:a=1[vcat][speech]`,
-  );
 
-  let video = 'vcat';
+  // Join segments: plain cuts concatenate; other transitions crossfade (PRD RN-5).
+  let video = 'v0';
+  let speech = 'a0';
+  let length = 0;
+  plan.segments.forEach((s, i) => {
+    if (i === 0) {
+      length = segmentFrames(s) / OUT.fps;
+      return;
+    }
+    const overlap = overlapSec(plan, i - 1);
+    const kind = plan.segments[i - 1]?.transitionOut?.type;
+    const xfade = kind ? TRANSITIONS[kind] : null;
+    const dur = segmentFrames(s) / OUT.fps;
+    if (xfade && overlap > 0) {
+      parts.push(
+        `[${video}][v${i}]xfade=transition=${xfade}:duration=${r3(overlap)}:offset=${r3(length - overlap)}[jv${i}]`,
+      );
+      parts.push(`[${speech}][a${i}]acrossfade=d=${r3(overlap)}:c1=tri:c2=tri[ja${i}]`);
+      length += dur - overlap;
+    } else {
+      parts.push(`[${video}][${speech}][v${i}][a${i}]concat=n=2:v=1:a=1[jv${i}][ja${i}]`);
+      length += dur;
+    }
+    video = `jv${i}`;
+    speech = `ja${i}`;
+  });
+
   if (inp.lutPath && plan.color) {
-    const lut = inp.lutPath.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
     parts.push(
-      `[vcat]split[vbase][vlut];[vlut]lut3d=file='${lut}':interp=tetrahedral[vgraded];` +
+      `[${video}]split[vbase][vlut];[vlut]lut3d=file='${filterPath(inp.lutPath)}':interp=tetrahedral[vgraded];` +
         `[vbase][vgraded]blend=all_mode=normal:all_opacity=${r3(plan.color.strength)}[vcolor]`,
     );
     video = 'vcolor';
   }
+  if (inp.assPath) {
+    parts.push(
+      `[${video}]ass=filename='${filterPath(inp.assPath)}':fontsdir='${filterPath(inp.fontsDir)}'[vcap]`,
+    );
+    video = 'vcap';
+  }
 
-  let audio = 'speech';
+  let audio = speech;
   if (inp.musicInput !== null && plan.music) {
-    const total = r3(plan.segments.reduce((sum, s) => sum + segmentFrames(s), 0) / OUT.fps);
+    const total = r3(planDurationSec(plan));
     parts.push(
       `[${inp.musicInput}:a]aloop=loop=-1:size=2147483647,atrim=end=${total},asetpts=PTS-STARTPTS,` +
         `aresample=48000,aformat=channel_layouts=stereo,volume=${plan.music.gainDb}dB[music]`,
@@ -163,13 +220,13 @@ export function buildGraph(inp: GraphInputs): { graph: string; video: string; au
     if (plan.music.duck) {
       // Duck the music whenever there is speech (PRD RN-6: speech >= 10 dB above music).
       parts.push(
-        '[speech]asplit[speechmix][speechkey];' +
+        `[${speech}]asplit[speechmix][speechkey];` +
           '[music][speechkey]sidechaincompress=threshold=0.01:ratio=20:attack=10:release=250:makeup=1[ducked];' +
           '[speechmix][ducked]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[mix]',
       );
     } else {
       parts.push(
-        '[speech][music]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[mix]',
+        `[${speech}][music]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[mix]`,
       );
     }
     audio = 'mix';

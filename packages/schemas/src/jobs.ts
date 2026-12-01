@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ContentDNA } from './content-dna.js';
+import { HexColor } from './common.js';
 import { EditPlan } from './edit-plan.js';
 import { StyleDNA } from './style-dna.js';
 
@@ -91,6 +92,16 @@ export const PlanResult = z.object({
 });
 export type PlanResult = z.infer<typeof PlanResult>;
 
+/** How the renderer draws captions, resolved from the reference's StyleDNA (or a default). */
+export const CaptionStyle = z.object({
+  preset: z.enum(['kinetic-bold', 'clean', 'boxed', 'subtle']),
+  case: z.enum(['upper', 'lower', 'sentence', 'title']),
+  position: z.enum(['lower', 'center', 'upper']),
+  highlightColor: HexColor,
+  animation: z.enum(['pop', 'fade', 'slide', 'none']),
+});
+export type CaptionStyle = z.infer<typeof CaptionStyle>;
+
 export const RenderInput = z.object({
   sourceUrl: z.url(),
   editPlan: EditPlan,
@@ -100,6 +111,8 @@ export const RenderInput = z.object({
   ),
   lutUrl: z.url().nullable(),
   musicUrl: z.url().nullable(),
+  /** Caption look for segments whose caption style is "ref"; null renders no captions. */
+  captionStyle: CaptionStyle.nullable(),
   /** Resumable upload session for the finished MP4. */
   outputUploadUrl: z.url(),
 });

@@ -1,17 +1,24 @@
 import { spawn } from 'node:child_process';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { EditPlan } from '@replicut/schemas';
+import { writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { planDurationSec, type CaptionStyle, type EditPlan } from '@replicut/schemas';
+import { buildAss } from './captions.js';
 import {
   ENCODE_ARGS,
   OUT,
   buildGraph,
-  segmentFrames,
+  segmentTimes,
   type FacePoint,
   type SourceInfo,
 } from './graph.js';
 
 const exec = promisify(execFile);
+
+/** Vendored caption fonts (OFL), so captions look the same everywhere. */
+export const FONTS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'fonts');
 
 export interface ProbeInfo extends SourceInfo {
   durationSec: number;
@@ -53,6 +60,12 @@ export interface RenderFiles {
   output: string;
 }
 
+export interface RenderOptions {
+  /** Caption look; null burns in no captions. */
+  captionStyle?: CaptionStyle | null;
+  onProgress?: (pct: number) => void;
+}
+
 /**
  * Renders an EditPlan with FFmpeg. Reads only the source, the LUT and the music track: the
  * reference never reaches the renderer (PRD 7.8). Calls `onProgress` with 0-100.
@@ -61,8 +74,9 @@ export async function render(
   plan: EditPlan,
   faceTrack: FacePoint[],
   files: RenderFiles,
-  onProgress: (pct: number) => void = () => {},
+  opts: RenderOptions = {},
 ): Promise<ProbeInfo> {
+  const onProgress = opts.onProgress ?? (() => {});
   const source = await probe(files.source);
   for (const [i, s] of plan.segments.entries()) {
     if (s.out > source.durationSec + 0.05) {
@@ -73,14 +87,25 @@ export async function render(
   }
   const inputs = ['-i', files.source];
   if (files.music) inputs.push('-i', files.music);
+  let assPath: string | null = null;
+  if (opts.captionStyle) {
+    const { starts, ends } = segmentTimes(plan);
+    const ass = buildAss(plan, starts, ends, opts.captionStyle);
+    if (ass) {
+      assPath = `${files.output}.ass`;
+      await writeFile(assPath, ass);
+    }
+  }
   const { graph, video, audio } = buildGraph({
     plan,
     source,
     faceTrack,
     musicInput: files.music ? 1 : null,
     lutPath: files.lut,
+    assPath,
+    fontsDir: FONTS_DIR,
   });
-  const totalUs = (plan.segments.reduce((sum, s) => sum + segmentFrames(s), 0) / OUT.fps) * 1e6;
+  const totalUs = planDurationSec(plan) * 1e6;
 
   await new Promise<void>((resolve, reject) => {
     const proc = spawn(

@@ -46,12 +46,15 @@ export async function runRender(input: RenderInput, report: Report): Promise<Ren
 
     await report('cutting', 10);
     let last = 10;
-    const info = await render(input.editPlan, input.faceTrack, files, (pct) => {
-      const overall = 10 + Math.round(pct * 0.8);
-      if (overall >= last + 10) {
-        last = overall;
-        void report('encoding', overall).catch(() => {});
-      }
+    const info = await render(input.editPlan, input.faceTrack, files, {
+      captionStyle: input.captionStyle,
+      onProgress: (pct) => {
+        const overall = 10 + Math.round(pct * 0.8);
+        if (overall >= last + 10) {
+          last = overall;
+          void report('encoding', overall).catch(() => {});
+        }
+      },
     });
 
     await report('uploading', 92);

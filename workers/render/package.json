@@ -6,7 +6,8 @@
   "description": "Render worker: FFmpeg + Remotion renderer (hello-world for now).",
   "main": "dist/server.js",
   "files": [
-    "dist"
+    "dist",
+    "fonts"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

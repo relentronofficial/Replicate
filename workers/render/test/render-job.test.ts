@@ -73,6 +73,7 @@ function delivery(src: string) {
       faceTrack: [],
       lutUrl: null,
       musicUrl: null,
+      captionStyle: null,
       outputUploadUrl: `${base}/upload`,
     },
   };

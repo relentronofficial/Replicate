@@ -148,5 +148,5 @@ def test_word_timestamps_within_120_ms_of_labels() -> None:
         match = next((w for text, w in norm if text == label["w"]), None)
         if match and abs(match.s - label["s"]) <= 0.12 and abs(match.e - label["e"]) <= 0.12:
             hits += 1
-    print(f"{hits}/{len(labels)} words within 120 ms")
-    assert hits / len(labels) >= 0.9
+    heard = [(w.w, w.s, w.e) for w in words]
+    assert hits / len(labels) >= 0.9, f"{hits}/{len(labels)} words within 120 ms; heard {heard}"

@@ -101,3 +101,30 @@ export const EditPlan = z
   })
   .meta({ title: 'EditPlan' });
 export type EditPlan = z.infer<typeof EditPlan>;
+
+/** Output frame rate of every plan (PRD RN-7). */
+export const OUTPUT_FPS = 30;
+
+/** Transitions that overlap the two segments (a crossfade); `cut` and `matchCut` do not. */
+export const OVERLAP_TRANSITIONS: ReadonlySet<string> = new Set(['whip', 'zoom', 'flash', 'fade']);
+
+type PlanSegment = z.infer<typeof Segment>;
+
+/** Output frames a segment produces at 30 fps after its speed change. */
+export function segmentFrames(s: PlanSegment): number {
+  return Math.max(1, Math.round(((s.out - s.in) / s.speed) * OUTPUT_FPS));
+}
+
+/** Seconds a segment's outgoing transition overlaps the next segment (0 for the last one). */
+export function overlapSec(plan: EditPlan, i: number): number {
+  const t = plan.segments[i]?.transitionOut;
+  if (!t || i >= plan.segments.length - 1 || !OVERLAP_TRANSITIONS.has(t.type)) return 0;
+  return Math.round(t.dur * OUTPUT_FPS) / OUTPUT_FPS;
+}
+
+/** Length of the rendered Reel, in seconds. */
+export function planDurationSec(plan: EditPlan): number {
+  const frames = plan.segments.reduce((sum, s) => sum + segmentFrames(s), 0);
+  const overlaps = plan.segments.reduce((sum, _, i) => sum + overlapSec(plan, i), 0);
+  return frames / OUTPUT_FPS - overlaps;
+}
