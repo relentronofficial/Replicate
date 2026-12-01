@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import os
+import wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
+
+import numpy as np
+import numpy.typing as npt
 
 
 @dataclass(frozen=True)
@@ -57,8 +61,9 @@ class FasterWhisperAsr:
 
         model = self._load()
         assert isinstance(model, WhisperModel)
+        # Pass samples, not a path: faster-whisper's own decoder (PyAV) breaks across av versions.
         segments, _ = model.transcribe(
-            str(wav), language=self.language, word_timestamps=True, vad_filter=True
+            read_wav(wav), language=self.language, word_timestamps=True, vad_filter=True
         )
         words: list[Word] = []
         for segment in segments:
@@ -67,6 +72,15 @@ class FasterWhisperAsr:
                 if text:
                     words.append(Word(w=text, s=round(float(w.start), 3), e=round(float(w.end), 3)))
         return words
+
+
+def read_wav(path: Path) -> npt.NDArray[np.float32]:
+    """16-bit PCM mono WAV as float32 samples in [-1, 1]."""
+    with wave.open(str(path), "rb") as f:
+        if f.getsampwidth() != 2 or f.getnchannels() != 1:
+            raise ValueError("expected 16-bit mono WAV")
+        pcm = np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16)
+    return (pcm.astype(np.float32) / 32768.0).copy()
 
 
 def provider_from_env() -> AsrProvider:

@@ -113,6 +113,15 @@ def test_content_dna_from_a_fake_transcript(speech_clip: Path) -> None:
     assert 1 <= len(result.frames) <= 12
 
 
+def test_read_wav_returns_normalised_samples() -> None:
+    samples = asr.read_wav(FIXTURES / "labelled_speech.wav")
+    assert samples.dtype == np.float32
+    assert len(samples) / RATE == pytest.approx(
+        json.loads((FIXTURES / "labelled_speech.json").read_text())[-1]["e"] + 0.35, abs=0.01
+    )
+    assert 0 < float(np.abs(samples).max()) <= 1
+
+
 def test_provider_is_chosen_by_config(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ASR_PROVIDER", "none")
     assert isinstance(asr.provider_from_env(), asr.NoAsr)
