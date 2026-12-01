@@ -93,12 +93,12 @@ Transcript with word timestamps (faster-whisper locally; ASR behind an interface
 
 ### 9. AI layer (`packages/ai`) and judgement fields
 
-OpenRouter client (OpenAI-compatible SDK), role-based model router reading `ai_models`, prompt registry in `packages/ai/prompts/*.md` with versions, Zod-validated structured output with one retry then fallback, cost/latency logged to `ai_calls`. Vision role fills StyleDNA caption/typography/transition/effect labels from ≤ 24 frames at 512 px; fast role labels ContentDNA story beats and key phrases.
+OpenRouter client (OpenAI-compatible SDK), role-based model router reading `ai_models`, prompt registry in `packages/ai/prompts/*.md` with versions, Zod-validated structured output with one retry then fallback, cost/latency logged to `ai_calls`. Vision role fills StyleDNA caption/typography/transition/effect labels from ≤ 24 frames at 512 px; fast role labels ContentDNA story beats and key phrases. Implemented: model calls run only in Node (`packages/ai`, used by the planner worker); the analyzer returns frames. Without `OPENROUTER_API_KEY` the stack runs offline: no model calls, deterministic beats and plan. The reference's story `structure` stays `"unknown"` because the reference is not transcribed.
 
-- [ ] Unit tests with recorded fixtures (no network): invalid JSON triggers one retry with validation errors appended, then fallback to the next model.
-- [ ] Every call writes an `ai_calls` row with `prompt_id@version`, model, tokens, cost and latency.
-- [ ] Circuit breaker: 5 failures in 2 min removes a model for 10 min (fake clock test).
-- [ ] No user PII is sent: request payloads in tests contain only frames, transcript and schema.
+- [x] Unit tests with recorded fixtures (no network): invalid JSON triggers one retry with validation errors appended, then fallback to the next model.
+- [x] Every call writes an `ai_calls` row with `prompt_id@version`, model, tokens, cost and latency.
+- [x] Circuit breaker: 5 failures in 2 min removes a model for 10 min (fake clock test).
+- [x] No user PII is sent: request payloads in tests contain only frames, transcript and schema.
 - [ ] Manual check: StyleDNA for 10 real references written and reviewed by hand (notes committed under `tests/golden/notes.md`).
 
 ## Phase 5: Render (PRD 16.3 step 5)

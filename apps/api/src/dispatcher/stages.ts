@@ -1,4 +1,5 @@
 import {
+  aiCalls,
   assets,
   contentDnas,
   generations,
@@ -14,6 +15,7 @@ import {
   AnalyzeRefResult,
   AnalyzeSrcResult,
   StyleDNA,
+  type AiCallLog,
   type AnalyzeRefInput,
   type AnalyzeSrcInput,
   type JobType,
@@ -89,6 +91,29 @@ export function parseResult<T>(
     });
   }
   return parsed.data;
+}
+
+/** Writes one `ai_calls` row per model call (PRD 7.3: prompt@version, model, tokens, cost, latency). */
+export async function recordAiCalls(
+  tx: DbOrTx,
+  generationId: string,
+  calls: AiCallLog[],
+): Promise<void> {
+  if (calls.length === 0) return;
+  await tx.insert(aiCalls).values(
+    calls.map((c) => ({
+      generationId,
+      role: c.role,
+      modelId: c.modelId,
+      promptRef: c.promptRef,
+      tokensIn: c.tokensIn,
+      tokensOut: c.tokensOut,
+      costUsd: c.costUsd === null ? null : c.costUsd.toFixed(6),
+      latencyMs: c.latencyMs,
+      ok: c.ok,
+      error: c.error,
+    })),
+  );
 }
 
 async function storeFrames(

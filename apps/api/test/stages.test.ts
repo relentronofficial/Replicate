@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import {
+  aiCalls,
   LOCAL_USER_ID,
   LOCAL_WORKSPACE_ID,
   assets,
@@ -18,7 +19,7 @@ import type { AnalyzeRefResult, AnalyzeSrcResult, ContentDNA, StyleDNA } from '@
 import { eq } from 'drizzle-orm';
 import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { stageHooks } from '../src/dispatcher/stages.js';
+import { recordAiCalls, stageHooks } from '../src/dispatcher/stages.js';
 import { fromGsUri } from '../src/storage/object-storage.js';
 import { FakeGcsStorage } from '../src/storage/fake-gcs.js';
 
@@ -213,5 +214,54 @@ describe('analyze_src stage', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.data).toEqual(contentFixture);
     expect(rows[0]!.frames).toHaveLength(1);
+  });
+});
+
+describe('ai_calls', () => {
+  it('writes one row per model call with prompt ref, model, tokens, cost and latency', async () => {
+    const p = await project('d'.repeat(64));
+    const gen = await pipeline.createGeneration({
+      workspaceId: LOCAL_WORKSPACE_ID,
+      projectId: p.projectId,
+    });
+    await recordAiCalls(handle.db, gen.id, [
+      {
+        role: 'fast',
+        modelId: 'fast/one',
+        promptRef: 'content-beats@1',
+        tokensIn: null,
+        tokensOut: null,
+        costUsd: null,
+        latencyMs: 30,
+        ok: false,
+        error: 'HTTP 503',
+      },
+      {
+        role: 'fast',
+        modelId: 'fast/two',
+        promptRef: 'content-beats@1',
+        tokensIn: 812,
+        tokensOut: 64,
+        costUsd: 0.0021,
+        latencyMs: 1200,
+        ok: true,
+        error: null,
+      },
+    ]);
+    const rows = await handle.db.select().from(aiCalls).where(eq(aiCalls.generationId, gen.id));
+    expect(
+      rows.map((r) => [
+        r.modelId,
+        r.promptRef,
+        r.tokensIn,
+        r.tokensOut,
+        r.costUsd,
+        r.latencyMs,
+        r.ok,
+      ]),
+    ).toEqual([
+      ['fast/one', 'content-beats@1', null, null, null, 30, false],
+      ['fast/two', 'content-beats@1', 812, 64, '0.002100', 1200, true],
+    ]);
   });
 });
