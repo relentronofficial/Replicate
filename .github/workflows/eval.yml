@@ -15,7 +15,7 @@ on:
         default: ''
       openrouter_models:
         description: OpenRouter model IDs that accept audio (confirm on openrouter.ai/models)
-        default: google/gemini-2.5-flash
+        default: google/gemini-3.8-flash google/gemini-3.5-flash-lite qwen/qwen3.8-omni-flash openai/gpt-audio-mini mistralai/voxtral-small-24b-2507
       dataset:
         description: Directory of <name>.wav + <name>.json labelled clips
         default: workers/analyze/tests/fixtures
@@ -30,7 +30,7 @@ permissions:
 env:
   WHISPER_MODELS: ${{ inputs.whisper_models || 'small large-v3' }}
   WHISPER_LANGUAGE: ${{ inputs.whisper_language || '' }}
-  OPENROUTER_MODELS: ${{ inputs.openrouter_models || 'google/gemini-2.5-flash' }}
+  OPENROUTER_MODELS: ${{ inputs.openrouter_models || 'google/gemini-3.8-flash google/gemini-3.5-flash-lite qwen/qwen3.8-omni-flash openai/gpt-audio-mini mistralai/voxtral-small-24b-2507' }}
   DATASET: ${{ inputs.dataset || 'workers/analyze/tests/fixtures' }}
 
 jobs:
@@ -69,7 +69,7 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: hf-eval-${{ env.WHISPER_MODELS }}
-      - name: Compare Whisper and OpenRouter
+      - name: Compare Whisper and OpenRouter (English clip)
         working-directory: workers/analyze
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -80,11 +80,23 @@ jobs:
             --data "$GITHUB_WORKSPACE/$DATASET" \
             --whisper $WHISPER_MODELS "${lang[@]}" \
             --openrouter $OPENROUTER_MODELS \
-            --out "$GITHUB_WORKSPACE/asr-report.json"
+            --script "Latin letters" \
+            --out "$GITHUB_WORKSPACE/asr-report-en.json"
+      - name: Compare Whisper and OpenRouter (Tamil and Tanglish clips)
+        working-directory: workers/analyze
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          uv run python -m replicut_analyze.eval.asr_eval \
+            --data tests/fixtures/asr-ta \
+            --whisper $WHISPER_MODELS --language ta \
+            --openrouter $OPENROUTER_MODELS \
+            --script "Tamil script for Tamil words and Latin letters for English words" \
+            --out "$GITHUB_WORKSPACE/asr-report-ta.json"
       - uses: actions/upload-artifact@v4
         with:
           name: asr-report
-          path: asr-report.json
+          path: asr-report-*.json
 
   planner:
     if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_planner) || contains(github.event.head_commit.message, '[run-eval]') }}

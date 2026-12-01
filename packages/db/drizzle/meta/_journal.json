@@ -29,6 +29,13 @@
       "when": 1796135524252,
       "tag": "0003_dna_frames",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796150514761,
+      "tag": "0004_disable_stale_models",
+      "breakpoints": true
     }
   ]
 }

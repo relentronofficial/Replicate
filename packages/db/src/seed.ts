@@ -6,17 +6,18 @@ export const LOCAL_USER_ID = '01936b2a-0000-7000-8000-000000000001';
 export const LOCAL_WORKSPACE_ID = '01936b2a-0000-7000-8000-000000000002';
 
 /**
- * Model router defaults (PRD 7.2). These IDs are starting points only: confirm current IDs on
- * openrouter.ai/models when the AI layer is built (roadmap task 9); rows are editable in the DB.
+ * Model router defaults (PRD 7.2), checked against the OpenRouter catalogue on 2026-12-01 (the
+ * Model evaluation workflow's catalog job lists it). Rows stay editable in the DB.
  */
 export const DEFAULT_AI_MODELS = [
-  { role: 'vision', priority: 1, modelId: 'google/gemini-2.5-flash' },
-  { role: 'vision', priority: 2, modelId: 'openai/gpt-4o-mini' },
-  { role: 'reasoning', priority: 1, modelId: 'anthropic/claude-sonnet-4.5' },
-  { role: 'reasoning', priority: 2, modelId: 'google/gemini-2.5-pro' },
-  { role: 'fast', priority: 1, modelId: 'google/gemini-2.5-flash' },
-  { role: 'fast', priority: 2, modelId: 'qwen/qwen-2.5-72b-instruct' },
-  { role: 'judge', priority: 1, modelId: 'openai/gpt-4o' },
+  { role: 'vision', priority: 1, modelId: 'google/gemini-3.8-flash' },
+  { role: 'vision', priority: 2, modelId: 'anthropic/claude-haiku-5.5' },
+  { role: 'reasoning', priority: 1, modelId: 'anthropic/claude-sonnet-5.5' },
+  { role: 'reasoning', priority: 2, modelId: 'openai/gpt-6.1-terra' },
+  { role: 'fast', priority: 1, modelId: 'google/gemini-3.5-flash-lite' },
+  { role: 'fast', priority: 2, modelId: 'anthropic/claude-haiku-5.5' },
+  // A different vendor from the reasoning model (PRD 7.2).
+  { role: 'judge', priority: 1, modelId: 'openai/gpt-6.1-terra' },
 ] as const;
 
 /**
