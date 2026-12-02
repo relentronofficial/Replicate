@@ -48,7 +48,7 @@ class JobTakenBack(Exception):
 
 def _failure(status: int, code: str, message: str, retryable: bool) -> JSONResponse:
     body = JobFailure(code=code, message=message, retryable=retryable)
-    return JSONResponse(status_code=status, content=body.model_dump(mode="json"))
+    return JSONResponse(status_code=status, content=body.model_dump(mode="json", exclude_none=True))
 
 
 def _reporter(progress_url: str) -> Callable[[str, int], None]:
