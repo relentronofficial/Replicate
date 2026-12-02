@@ -56,6 +56,10 @@ ENV
 
 compose=(docker compose -f docker-compose.yml -f compose.gcp.yml)
 "${compose[@]}" pull --quiet
+# The analyzer runs as uid 10001; volumes created before its image owned the cache dir are root's.
+docker volume create replicut_asrmodels >/dev/null
+docker run --rm --user 0 --entrypoint chown -v replicut_asrmodels:/cache \
+  "${REGISTRY}/analyze:${TAG}" -R 10001:10001 /cache
 "${compose[@]}" up -d --no-build --remove-orphans --wait || "${compose[@]}" ps
 docker image prune -f >/dev/null
 echo "== replicut up at https://${SITE} ($(date -Is))"

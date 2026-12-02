@@ -15,7 +15,9 @@ FROM python:3.12-slim-trixie
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg libegl1 libgles2 \
  && rm -rf /var/lib/apt/lists/* \
- && useradd --system --create-home --uid 10001 app
+ && useradd --system --create-home --uid 10001 app \
+ # The speech model cache is a volume: create it owned by the app user so new volumes inherit it.
+ && mkdir -p /home/app/.cache/huggingface && chown -R app:app /home/app/.cache
 COPY --from=build /app/.venv /app/.venv
 # numba (librosa) caches compiled code; the venv is read-only for the app user.
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 NUMBA_CACHE_DIR=/tmp/numba-cache

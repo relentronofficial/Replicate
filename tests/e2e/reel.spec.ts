@@ -70,7 +70,8 @@ test('upload a reference and a source, create a Reel, wait, download a 1080x1920
   // Processing screen: live steps over SSE, then the Reel.
   await page.waitForURL(/\/generations\/[0-9a-f-]+$/, { timeout: 120_000 });
   await expect(page.getByRole('heading', { name: 'Making your Reel…' })).toBeVisible();
-  await expect(page.getByText('Detecting cuts').first()).toBeVisible({ timeout: 120_000 });
+  // Source analysis always runs (the reference's may be cached from an earlier run).
+  await expect(page.getByText('Finding faces').first()).toBeVisible({ timeout: 180_000 });
   await expect(page.getByRole('heading', { name: 'Your Reel is ready' })).toBeVisible({
     timeout: 8 * 60_000,
   });

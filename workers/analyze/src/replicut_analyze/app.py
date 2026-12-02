@@ -136,6 +136,8 @@ def run_job(job_type: str, body: dict[str, object]) -> dict[str, object] | JSONR
         return _failure(409, "JOB_NOT_RUNNING", "Job was taken back.", retryable=False)
     except BadInput as err:
         return _failure(422, "BAD_INPUT", f"The job input is invalid: {err}", retryable=False)
+    except asr.AsrUnavailable as err:
+        return _failure(503, "ASR_UNAVAILABLE", str(err)[:300], retryable=True)
     except (urllib.error.URLError, OSError) as err:
         return _failure(503, "MEDIA_UNAVAILABLE", str(err)[:200], retryable=True)
     except Exception as err:  # noqa: BLE001 - any analysis crash is reported, then retried

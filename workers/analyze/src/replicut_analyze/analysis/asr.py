@@ -27,6 +27,10 @@ class AsrProvider(Protocol):
     def transcribe(self, wav: Path) -> list[Word]: ...
 
 
+class AsrUnavailable(RuntimeError):
+    """The speech model could not be loaded (download blocked, cache not writable, ...)."""
+
+
 class NoAsr:
     """No speech recognition: an empty transcript. For machines without a speech model."""
 
@@ -51,9 +55,14 @@ class FasterWhisperAsr:
         if self._model is None:
             from faster_whisper import WhisperModel
 
-            self._model = WhisperModel(
-                self.model_name, device="cpu", compute_type=self.compute_type
-            )
+            try:
+                self._model = WhisperModel(
+                    self.model_name, device="cpu", compute_type=self.compute_type
+                )
+            except Exception as err:
+                raise AsrUnavailable(
+                    f"speech model {self.model_name} could not be loaded: {err}"
+                ) from err
         return self._model
 
     def transcribe(self, wav: Path) -> list[Word]:

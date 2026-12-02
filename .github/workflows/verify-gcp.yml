@@ -6,6 +6,8 @@ name: Verify (Google Cloud demo)
 on:
   push:
   workflow_dispatch:
+  # Called by the deploy workflow once the site is up.
+  workflow_call:
 
 permissions:
   contents: read
@@ -13,7 +15,7 @@ permissions:
 
 jobs:
   verify:
-    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[verify-gcp]') }}
+    if: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[verify-gcp]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

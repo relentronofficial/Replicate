@@ -186,3 +186,10 @@ def test_word_timestamps_within_120_ms_of_labels() -> None:
             hits += 1
     heard = [(w.w, w.s, w.e) for w in words]
     assert hits / len(labels) >= 0.9, f"{hits}/{len(labels)} words within 120 ms; heard {heard}"
+
+
+def test_a_model_that_cannot_load_raises_asr_unavailable(tmp_path: Path) -> None:
+    provider = asr.FasterWhisperAsr("no-such-model-name", "en")
+    provider.model_name = str(tmp_path / "missing-model-dir")  # a local path that does not exist
+    with pytest.raises(asr.AsrUnavailable):
+        provider.transcribe(FIXTURES / "labelled_speech.wav")

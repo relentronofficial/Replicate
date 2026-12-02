@@ -161,3 +161,12 @@ jobs:
             echo ""
             echo "Stop it when not testing: \`gcloud compute instances stop $VM --zone=$ZONE\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Browser test against the freshly deployed site: upload, Create My Reel, download.
+  verify:
+    needs: deploy
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/verify-gcp.yml
+    secrets: inherit
