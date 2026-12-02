@@ -32,6 +32,14 @@ class HighlightItem(RootModel[str]):
     root: Annotated[str, Field(min_length=1)]
 
 
+class Word(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    w: Annotated[str, Field(min_length=1)]
+    at: Annotated[float, Field(ge=0.0)]
+
+
 class CaptionCue(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -40,6 +48,7 @@ class CaptionCue(BaseModel):
     until: Annotated[float, Field(ge=0.0)]
     lines: Annotated[list[Line], Field(max_length=3, min_length=1)]
     highlight: list[HighlightItem] | None = None
+    words: Annotated[list[Word] | None, Field(max_length=40)] = None
 
 
 class EffectType(
@@ -84,6 +93,28 @@ class Brand(BaseModel):
     )
     logo: Logo | None
     cta: Cta | None
+
+
+class TitleOverlay(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["title"]
+    at: Annotated[float, Field(ge=0.0)]
+    until: Annotated[float, Field(ge=0.0)]
+    text: Annotated[str, Field(max_length=24, min_length=1)]
+    accent: Annotated[str | None, Field(max_length=24, min_length=1)] = None
+    look: Literal["glow", "gradient", "box"]
+    color: Annotated[str, Field(pattern="^#[0-9a-fA-F]{6}$")]
+
+
+class SfxCue(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    at: Annotated[float, Field(ge=0.0)]
+    kind: Literal["whoosh", "pop", "ding", "riser", "boom"]
+    gainDb: Annotated[float, Field(ge=-40.0, le=0.0)]
 
 
 class SegmentCaption(BaseModel):
@@ -138,3 +169,5 @@ class EditPlan(BaseModel):
     color: PlanColor | None = None
     music: PlanMusic | None = None
     brand: Brand | None = None
+    overlays: Annotated[list[TitleOverlay] | None, Field(max_length=40)] = None
+    sfx: Annotated[list[SfxCue] | None, Field(max_length=120)] = None

@@ -8,6 +8,7 @@ export const PLAN_LIMITS = {
   maxSec: 90,
   maxCaptionChars: 30,
   maxCaptionLines: 3,
+  maxTitleChars: 14,
 } as const;
 
 /** Visible characters (grapheme clusters), so Tamil vowel signs count with their consonant. */
@@ -70,6 +71,27 @@ export function validatePlan(plan: EditPlan, ctx: { sourceDurationSec: number })
     });
   });
   const total = planDurationSec(plan);
+  plan.overlays?.forEach((o, k) => {
+    const where = `overlays.${k}`;
+    if (o.until <= o.at) errors.push(`${where}: until (${o.until}) must be after at (${o.at})`);
+    if (o.at >= total)
+      errors.push(`${where}: at ${o.at} s is after the Reel ends (${total.toFixed(2)} s)`);
+    if (o.until - o.at > 4)
+      errors.push(`${where}: shown ${(o.until - o.at).toFixed(2)} s; keep titles to 4 s`);
+    for (const line of [o.text, o.accent ?? '']) {
+      if (graphemes(line) > PLAN_LIMITS.maxTitleChars)
+        errors.push(
+          `${where}: "${line}" has ${graphemes(line)} characters; keep titles to ${PLAN_LIMITS.maxTitleChars}`,
+        );
+    }
+    const prev = plan.overlays?.[k - 1];
+    if (prev && o.at < prev.until - 0.01)
+      errors.push(`${where}: starts at ${o.at} s, before overlay ${k - 1} ends`);
+  });
+  plan.sfx?.forEach((x, k) => {
+    if (x.at >= total)
+      errors.push(`sfx.${k}: at ${x.at} s is after the Reel ends (${total.toFixed(2)} s)`);
+  });
   if (total < PLAN_LIMITS.minSec || total > PLAN_LIMITS.maxSec) {
     errors.push(
       `total length ${total.toFixed(2)} s is outside ${PLAN_LIMITS.minSec}-${PLAN_LIMITS.maxSec} s`,

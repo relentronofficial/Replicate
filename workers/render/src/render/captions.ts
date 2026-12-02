@@ -19,9 +19,10 @@ interface Preset {
 
 /** Caption looks. Tamil glyphs fall back to Noto Sans Tamil in every preset. */
 export const PRESETS: Record<CaptionStyle['preset'], Preset> = {
-  'kinetic-bold': { font: 'Anton', size: 104, bold: false, outline: 6, box: false },
-  clean: { font: 'Montserrat', size: 72, bold: true, outline: 4, box: false },
-  boxed: { font: 'Poppins', size: 64, bold: true, outline: 18, box: true },
+  // Sized like pro short-form captions: readable on a phone at arm's length.
+  'kinetic-bold': { font: 'Anton', size: 132, bold: false, outline: 7, box: false },
+  clean: { font: 'Montserrat', size: 84, bold: true, outline: 5, box: false },
+  boxed: { font: 'Poppins', size: 72, bold: true, outline: 18, box: true },
   subtle: { font: 'Poppins', size: 54, bold: false, outline: 3, box: false },
 };
 
@@ -140,10 +141,31 @@ export function buildAss(
   style: CaptionStyle,
 ): string | null {
   const events: string[] = [];
-  const event = (text: string[], words: string[], from: number, to: number) => {
+  const event = (
+    text: string[],
+    words: string[],
+    from: number,
+    to: number,
+    opts: { active?: number; animate?: boolean } = {},
+  ) => {
     if (to - from < 0.01) return;
+    const colour = assColour(style.highlightColor);
+    let token = 0;
     const lines = text.map((l) =>
-      highlight(escapeAss(applyCase(l, style.case)), words, assColour(style.highlightColor)),
+      escapeAss(applyCase(l, style.case))
+        .split(/(\s+)/)
+        .map((t) => {
+          if (!t.trim()) return t;
+          const k = token++;
+          if (opts.active !== undefined) {
+            // Word-by-word: the spoken word lights up and grows a little.
+            return k === opts.active
+              ? `{\\c${colour}\\fscx112\\fscy112}${t}{\\c&HFFFFFF&\\fscx100\\fscy100}`
+              : t;
+          }
+          return highlight(t, words, colour);
+        })
+        .join(''),
     );
     const { size, anchor, y } = layout(lines.length, style);
     const pos = `\\an${anchor}\\pos(${FRAME.w / 2},${y})\\fs${size}`;
@@ -151,7 +173,8 @@ export function buildAss(
       style.animation === 'slide'
         ? `\\move(${FRAME.w / 2},${y + 40},${FRAME.w / 2},${y},0,160)`
         : '';
-    const tags = `{${slide ? `\\an${anchor}\\fs${size}${slide}` : pos}${animationTags(style.animation)}}`;
+    const anim = opts.animate === false ? '' : animationTags(style.animation);
+    const tags = `{${slide && opts.animate !== false ? `\\an${anchor}\\fs${size}${slide}` : pos}${anim}}`;
     events.push(
       `Dialogue: 0,${assTime(from)},${assTime(to)},Caption,,0,0,0,,${tags}${lines.join('\\N')}`,
     );
@@ -162,12 +185,24 @@ export function buildAss(
     const end = ends[i] ?? 0;
     if (s.caption.cues?.length) {
       for (const c of s.caption.cues) {
-        event(
-          c.lines,
-          c.highlight ?? s.caption.highlight,
-          Math.min(end, start + c.at),
-          Math.min(end, start + c.until),
-        );
+        const from = Math.min(end, start + c.at);
+        const to = Math.min(end, start + c.until);
+        const tokens = c.lines.join(' ').split(/\s+/).filter(Boolean).length;
+        if (c.words && c.words.length === tokens && tokens > 1) {
+          // One event per spoken word; only the first animates in.
+          c.words.forEach((w, k) => {
+            const next = c.words?.[k + 1];
+            event(c.lines, [], Math.max(from, start + w.at), next ? start + next.at : to, {
+              active: k,
+              animate: k === 0,
+            });
+          });
+          // Before the first word starts (cue lead-in), show the line plainly.
+          const first = c.words[0];
+          if (first && start + first.at > from + 0.01) event(c.lines, [], from, start + first.at);
+        } else {
+          event(c.lines, c.highlight ?? s.caption.highlight, from, to);
+        }
       }
     } else {
       event(s.caption.lines, s.caption.highlight, start, end);

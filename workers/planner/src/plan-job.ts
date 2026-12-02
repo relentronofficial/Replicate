@@ -9,10 +9,18 @@ import {
   labelContent,
   writeCaptions,
   type ChatProvider,
+  type TitleChoice,
 } from '@replicut/ai';
-import { JobDelivery, PlanInput, type JobFailure, type PlanResult } from '@replicut/schemas';
+import {
+  JobDelivery,
+  PlanInput,
+  planDurationSec,
+  type JobFailure,
+  type PlanResult,
+} from '@replicut/schemas';
 import type { FastifyInstance } from 'fastify';
 import { PlanImpossible, heuristicPlan } from './heuristic.js';
+import { decorate, ruleTitles, titleCountFor } from './motion.js';
 
 type Report = (step: string, pct: number) => Promise<void>;
 
@@ -101,19 +109,25 @@ export async function runPlan(
     }
     throw err;
   }
+  // Captions in the user's script and keyword titles from the model; rules when it cannot.
+  let titles: TitleChoice[] | null = null;
   if (ai) {
     try {
-      editPlan = await writeCaptions(
+      const written = await writeCaptions(
         ai,
         editPlan,
         input.captionScript,
         content.durationSec,
         content.keyPhrases,
+        titleCountFor(planDurationSec(editPlan)),
       );
+      editPlan = written.plan;
+      if (written.titles.length) titles = written.titles;
     } catch (err) {
       if (!(err instanceof AiError)) throw err;
     }
   }
+  editPlan = decorate(editPlan, style, content, titles ?? ruleTitles(editPlan, content.keyPhrases));
   await report('writing_plan', 100);
   return { editPlan, styleDna: style, contentDna: content, aiCalls: ai?.calls ?? [] };
 }

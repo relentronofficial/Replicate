@@ -136,6 +136,7 @@ export function captionCues(
       {
         at: t(first.s),
         until: t(end),
+        words: g.map((w) => ({ w: w.w, at: t(w.s) })),
         lines: wrapWords(
           g.map((w) => w.w),
           perLine,

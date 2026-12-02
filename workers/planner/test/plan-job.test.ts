@@ -3,6 +3,7 @@ import { PlanResult, type EditPlan } from '@replicut/schemas';
 import Fastify from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { heuristicPlan } from '../src/heuristic.js';
 import { JobFailed, runPlan } from '../src/plan-job.js';
 import { planInput } from './fixtures.js';
 
@@ -22,21 +23,35 @@ function captionReply(plan: EditPlan, suffix = '') {
 }
 
 describe('plan with a model', () => {
-  it('keeps the code plan and lets the model rewrite only the caption text', async () => {
+  it('keeps the code plan; the model rewrites caption text and picks keyword titles', async () => {
+    const input = planInput();
+    const base = heuristicPlan(input.styleDna, input.contentDna);
     const offline = (await runPlan(planInput(), noReport, null)).editPlan;
     const provider = new FixtureProvider(() => ({
-      content: JSON.stringify(captionReply(offline, '!')),
+      content: JSON.stringify({
+        ...captionReply(base, '!'),
+        titles: [{ id: '0.0', text: 'BUSINESS', accent: 'START' }],
+      }),
       costUsd: 0.004,
     }));
-    const result = PlanResult.parse(await runPlan(planInput(), noReport, provider));
+    const result = PlanResult.parse(await runPlan(input, noReport, provider));
+    const plan = result.editPlan;
     // Same cuts, framing and effects as the deterministic plan.
-    expect(result.editPlan.segments.map((s) => [s.in, s.out, s.crop, s.effects])).toEqual(
+    expect(plan.segments.map((s) => [s.in, s.out, s.crop, s.effects])).toEqual(
       offline.segments.map((s) => [s.in, s.out, s.crop, s.effects]),
     );
-    const first = result.editPlan.segments[0]!.caption!;
-    expect(first.cues![0]!.lines[0]).toBe('business start!');
-    expect(first.cues![0]!.at).toBe(offline.segments[0]!.caption!.cues![0]!.at);
-    expect(result.aiCalls.map((c) => [c.promptRef, c.ok])).toEqual([['edit-captions@1', true]]);
+    // The title shows when its cue is spoken and replaces that cue's caption.
+    const cue = base.segments[0]!.caption!.cues![0]!;
+    expect(plan.overlays).toEqual([
+      expect.objectContaining({ text: 'BUSINESS', accent: 'START', at: cue.at }),
+    ]);
+    expect(plan.segments[0]!.caption?.cues?.[0]?.at).not.toBe(cue.at);
+    const lines = plan.segments.flatMap((s) => (s.caption?.cues ?? []).flatMap((c) => c.lines));
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.every((l) => l.endsWith('!'))).toBe(true);
+    // A boom lands with the hook title.
+    expect(plan.sfx).toEqual(expect.arrayContaining([{ at: cue.at, kind: 'boom', gainDb: -8 }]));
+    expect(result.aiCalls.map((c) => [c.promptRef, c.ok])).toEqual([['edit-captions@2', true]]);
   });
 
   it('retries a reply that drops cues, then keeps the recognised words', async () => {
@@ -57,7 +72,12 @@ describe('plan with a model', () => {
   it('rejects caption lines past the safe zone', async () => {
     const offline = (await runPlan(planInput(), noReport, null)).editPlan;
     const provider = new FixtureProvider(() => ({
-      content: JSON.stringify(captionReply(offline, ' and a much longer tail of words')),
+      content: JSON.stringify(
+        captionReply(
+          heuristicPlan(planInput().styleDna, planInput().contentDna),
+          ' and a much longer tail of words',
+        ),
+      ),
     }));
     const result = await runPlan(planInput(), noReport, provider);
     expect(result.editPlan).toEqual(offline);

@@ -15,6 +15,8 @@ FROM base AS build
 COPY . .
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 RUN pnpm turbo run build --filter=@replicut/api --filter=@replicut/planner --filter=@replicut/render --filter=@replicut/db --filter=@replicut/web
+# Motion graphics: bundle the Remotion compositions once, at build time.
+RUN pnpm --filter @replicut/render bundle:remotion
 # Self-contained production installs per service (workspace deps copied, dev deps dropped).
 RUN for pkg in api planner render db; do \
       pnpm --filter "@replicut/$pkg" deploy --prod --legacy "/out/$pkg"; \
@@ -55,11 +57,20 @@ EXPOSE 8002
 CMD ["node", "dist/server.js"]
 
 FROM runtime AS render
-# FFmpeg 7 (Debian trixie ships 7.1) and Noto Sans Tamil for correct Tamil caption shaping.
+# FFmpeg 7 (Debian trixie ships 7.1) and Noto Sans Tamil for correct Tamil caption shaping;
+# the shared libraries Remotion's headless Chromium needs.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-noto-core \
+    libnss3 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 \
+    libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/render .
+# Remotion's pinned headless Chromium, downloaded into the image (not at run time).
+# REMOTION_BROWSER (a mounted Chromium) overrides it, e.g. where remotion.media is unreachable.
+ARG SKIP_REMOTION_BROWSER=
+RUN if [ -z "$SKIP_REMOTION_BROWSER" ]; then \
+      node --input-type=module -e "const r = await import('@remotion/renderer'); await r.ensureBrowser();"; \
+    fi
 USER node
 EXPOSE 8003
 CMD ["node", "dist/server.js"]

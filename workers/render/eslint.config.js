@@ -1,1 +1,3 @@
-export { default } from '@replicut/config/eslint';
+import base from '@replicut/config/eslint';
+
+export default [...base, { ignores: ['remotion-bundle/**'] }];

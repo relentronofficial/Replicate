@@ -21,7 +21,19 @@ export const CaptionText = z.object({
       }),
     )
     .max(400),
+  /** Keyword titles: the cue whose words contain the keyword, and the title text. */
+  titles: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        text: z.string().min(1).max(14),
+        accent: z.string().min(1).max(14).optional(),
+      }),
+    )
+    .max(20)
+    .default([]),
 });
+export type TitleChoice = CaptionText['titles'][number];
 export type CaptionText = z.infer<typeof CaptionText>;
 
 interface CueRef {
@@ -53,11 +65,18 @@ export function applyCaptionText(plan: EditPlan, text: CaptionText): EditPlan {
       const cues = s.caption.cues.map((c, k) => {
         const t = byId.get(`${seg}.${k}`);
         if (!t) return c;
+        // Word timings survive a rewrite only when the word count is unchanged.
+        const tokens = t.lines.join(' ').split(/\s+/).filter(Boolean);
+        const words =
+          c.words && c.words.length === tokens.length
+            ? c.words.map((w, i) => ({ w: tokens[i] ?? w.w, at: w.at }))
+            : undefined;
         return {
           at: c.at,
           until: c.until,
           lines: t.lines,
           ...(t.highlight.length ? { highlight: t.highlight } : {}),
+          ...(words ? { words } : {}),
         };
       });
       return {
@@ -85,9 +104,10 @@ export async function writeCaptions(
   script: CaptionScript,
   sourceDurationSec: number,
   keyPhrases: string[],
-): Promise<EditPlan> {
+  titleCount = 0,
+): Promise<{ plan: EditPlan; titles: TitleChoice[] }> {
   const refs = cueRefs(plan);
-  if (refs.length === 0) return plan;
+  if (refs.length === 0) return { plan, titles: [] };
   const { data } = await ai.run({
     promptId: 'edit-captions',
     schema: CaptionText,
@@ -96,11 +116,15 @@ export async function writeCaptions(
       maxChars: String(PLAN_LIMITS.maxCaptionChars),
       keyPhrases: keyPhrases.join(', ') || '(none)',
       cues: refs.map((r) => `${r.id}: ${r.text}`).join('\n'),
+      titleCount: String(titleCount),
     },
     validate: (text) => {
       const ids = new Set(text.cues.map((c) => c.id));
       const missing = refs.filter((r) => !ids.has(r.id)).map((r) => r.id);
       const errors = missing.length ? [`missing cues: ${missing.join(', ')}`] : [];
+      const unknown = text.titles.filter((t) => !refs.some((r) => r.id === t.id));
+      if (unknown.length)
+        errors.push(`titles name unknown cues: ${unknown.map((t) => t.id).join(', ')}`);
       try {
         return [...errors, ...validatePlan(applyCaptionText(plan, text), { sourceDurationSec })];
       } catch (err) {
@@ -109,5 +133,5 @@ export async function writeCaptions(
     },
     temperature: 0.2,
   });
-  return applyCaptionText(plan, data);
+  return { plan: applyCaptionText(plan, data), titles: data.titles };
 }

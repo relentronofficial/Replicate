@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { EffectType, Seconds, StorageUri, TransitionType, Unit } from './common.js';
+import { EffectType, HexColor, Seconds, StorageUri, TransitionType, Unit } from './common.js';
 
 /**
  * EditPlan v1: the machine-executable plan the renderer follows (PRD 7.4).
@@ -34,6 +34,14 @@ export const CaptionCue = z
     until: Seconds,
     lines: z.array(z.string().min(1)).min(1).max(3),
     highlight: z.array(z.string().min(1)).optional(),
+    /**
+     * When each word starts (seconds from the segment's start in the output), in reading order,
+     * for word-by-word highlighting. Optional; measured word times only.
+     */
+    words: z
+      .array(z.strictObject({ w: z.string().min(1), at: Seconds }))
+      .max(40)
+      .optional(),
   })
   .meta({ id: 'CaptionCue' });
 
@@ -106,6 +114,40 @@ export const Brand = z
   })
   .meta({ id: 'Brand' });
 
+/** Looks of the animated keyword titles (motion graphics rendered with Remotion). */
+export const TitleLook = z.enum(['glow', 'gradient', 'box']);
+export type TitleLook = z.infer<typeof TitleLook>;
+
+/**
+ * A big animated keyword title over the video (e.g. "LEADS"), shown from `at` to `until`
+ * seconds of the output. It replaces the captions while it is on screen.
+ */
+export const TitleOverlay = z
+  .strictObject({
+    type: z.literal('title'),
+    at: Seconds,
+    until: Seconds,
+    text: z.string().min(1).max(24),
+    /** Optional second line in the accent colour (e.g. "CUSTOMER" / "DATA"). */
+    accent: z.string().min(1).max(24).optional(),
+    look: TitleLook,
+    color: HexColor,
+  })
+  .meta({ id: 'TitleOverlay' });
+
+/** Sound effects, synthesised by the renderer (no third-party audio). */
+export const SfxKind = z.enum(['whoosh', 'pop', 'ding', 'riser', 'boom']);
+export type SfxKind = z.infer<typeof SfxKind>;
+
+export const SfxCue = z
+  .strictObject({
+    /** Output time in seconds. */
+    at: Seconds,
+    kind: SfxKind,
+    gainDb: z.number().min(-40).max(0),
+  })
+  .meta({ id: 'SfxCue' });
+
 export const EditPlan = z
   .strictObject({
     version: z.literal(1),
@@ -114,6 +156,8 @@ export const EditPlan = z
     color: PlanColor.optional(),
     music: PlanMusic.optional(),
     brand: Brand.optional(),
+    overlays: z.array(TitleOverlay).max(40).optional(),
+    sfx: z.array(SfxCue).max(120).optional(),
   })
   .meta({ title: 'EditPlan' });
 export type EditPlan = z.infer<typeof EditPlan>;
@@ -136,6 +180,17 @@ export function overlapSec(plan: EditPlan, i: number): number {
   const t = plan.segments[i]?.transitionOut;
   if (!t || i >= plan.segments.length - 1 || !OVERLAP_TRANSITIONS.has(t.type)) return 0;
   return Math.round(t.dur * OUTPUT_FPS) / OUTPUT_FPS;
+}
+
+/** Where each segment starts in the output, in seconds (after crossfade overlaps). */
+export function segmentStarts(plan: EditPlan): number[] {
+  const starts: number[] = [];
+  let t = 0;
+  plan.segments.forEach((s, i) => {
+    starts.push(t);
+    t += segmentFrames(s) / OUTPUT_FPS - overlapSec(plan, i);
+  });
+  return starts;
 }
 
 /** Length of the rendered Reel, in seconds. */

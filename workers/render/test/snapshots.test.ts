@@ -295,3 +295,39 @@ describe('timed caption cues', () => {
     expect(dialogue[1]).toContain('{\\c&H42C5F4&}LEADS');
   });
 });
+
+describe('word-by-word captions', () => {
+  it('lights up each word while it is spoken', () => {
+    const p = plan([
+      segment({
+        caption: {
+          lines: ['LEADS VANGA'],
+          highlight: [],
+          style: 'ref',
+          anim: 'pop',
+          cues: [
+            {
+              at: 0.5,
+              until: 1.6,
+              lines: ['LEADS VANGA'],
+              words: [
+                { w: 'LEADS', at: 0.6 },
+                { w: 'VANGA', at: 1.1 },
+              ],
+            },
+          ],
+        },
+      }),
+    ]);
+    const ass = buildAss(p, [0], [3], DEFAULT_CAPTION_STYLE)!;
+    const dialogue = ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
+    expect(dialogue.map((d) => d.split(',').slice(1, 3).join('-'))).toEqual([
+      '0:00:00.60-0:00:01.10',
+      '0:00:01.10-0:00:01.60',
+      '0:00:00.50-0:00:00.60',
+    ]);
+    expect(dialogue[0]).toContain('\\fscx112\\fscy112}LEADS');
+    expect(dialogue[1]).toContain('\\fscx112\\fscy112}VANGA');
+    expect(dialogue[1]).not.toContain('\\fscx70'); // only the first word animates in
+  });
+});

@@ -24,6 +24,20 @@
     },
     "brand": {
       "$ref": "#/$defs/Brand"
+    },
+    "overlays": {
+      "maxItems": 40,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TitleOverlay"
+      }
+    },
+    "sfx": {
+      "maxItems": 120,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SfxCue"
+      }
     }
   },
   "required": [
@@ -193,6 +207,28 @@
             "type": "string",
             "minLength": 1
           }
+        },
+        "words": {
+          "maxItems": 40,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "w": {
+                "type": "string",
+                "minLength": 1
+              },
+              "at": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "w",
+              "at"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -338,6 +374,84 @@
       "required": [
         "logo",
         "cta"
+      ],
+      "additionalProperties": false
+    },
+    "TitleOverlay": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "title"
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0
+        },
+        "until": {
+          "type": "number",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "accent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "look": {
+          "type": "string",
+          "enum": [
+            "glow",
+            "gradient",
+            "box"
+          ]
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        }
+      },
+      "required": [
+        "type",
+        "at",
+        "until",
+        "text",
+        "look",
+        "color"
+      ],
+      "additionalProperties": false
+    },
+    "SfxCue": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "number",
+          "minimum": 0
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "whoosh",
+            "pop",
+            "ding",
+            "riser",
+            "boom"
+          ]
+        },
+        "gainDb": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": 0
+        }
+      },
+      "required": [
+        "at",
+        "kind",
+        "gainDb"
       ],
       "additionalProperties": false
     }

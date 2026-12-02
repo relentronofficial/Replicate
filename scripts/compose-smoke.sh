@@ -42,6 +42,12 @@ grep -q '^ffmpeg version 7\.' <<<"$ffmpeg_version" || fail "render image does no
 fonts=$(docker compose exec -T render fc-list)
 grep -q 'Noto Sans Tamil' <<<"$fonts" || fail "Noto Sans Tamil missing"
 
+echo "==> motion graphics (Remotion in the render image)"
+docker compose exec -T render node --input-type=module -e "
+  const { renderTitles } = await import('/app/dist/render/motion.js');
+  const [clip] = await renderTitles([{ type: 'title', at: 0, until: 1, text: 'LEADS', look: 'glow', color: '#7c3aed' }], '/tmp/smoke-titles');
+  console.log(clip);" | grep -q 'title-0.mov' || fail "Remotion could not render a title in the render image"
+
 echo "==> upload: browser -> storage, then validate"
 wid=01936b2a-0000-7000-8000-000000000002
 clip=$(mktemp)

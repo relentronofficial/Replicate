@@ -313,3 +313,50 @@ describe('music ducking', () => {
     );
   }, 120_000);
 });
+
+describe('sound effects', () => {
+  it('mixes synthesised effects at their output times', async () => {
+    const source = join(dir, 'quiet.mp4');
+    ffmpeg([
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=gray:s=320x568:r=30:d=8',
+      '-f',
+      'lavfi',
+      '-i',
+      'anullsrc=r=48000:cl=stereo',
+      '-t',
+      '8',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'ultrafast',
+      '-pix_fmt',
+      'yuv420p',
+      '-c:a',
+      'aac',
+      source,
+    ]);
+    const out = join(dir, 'sfx.mp4');
+    await render(
+      plan([{ in: 0, out: 8 }], {
+        sfx: [
+          { at: 2, kind: 'ding', gainDb: -3 },
+          { at: 5, kind: 'whoosh', gainDb: -3 },
+        ],
+      }),
+      [],
+      { source, lut: null, music: null, output: out },
+    );
+    const audio = pcm(out, 48000);
+    const rms = (from: number, to: number) => {
+      const part = audio.subarray(Math.round(from * 48000), Math.round(to * 48000));
+      return Math.sqrt(part.reduce((s, x) => s + x * x, 0) / part.length);
+    };
+    expect(rms(2, 2.4)).toBeGreaterThan(0.01); // ding
+    expect(rms(5.1, 5.4)).toBeGreaterThan(0.01); // whoosh
+    expect(rms(0.5, 1.5)).toBeLessThan(0.002); // silence elsewhere
+    expect(rms(3.5, 4.5)).toBeLessThan(0.002);
+  }, 120_000);
+});

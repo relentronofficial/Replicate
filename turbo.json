@@ -13,7 +13,7 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      "passThroughEnv": ["ASR_TEST_MODEL"]
+      "passThroughEnv": ["ASR_TEST_MODEL", "REMOTION_BROWSER"]
     }
   }
 }

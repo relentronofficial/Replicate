@@ -21,4 +21,10 @@ export {
   labelContent,
   transcriptLines,
 } from './tasks.js';
-export { CaptionText, applyCaptionText, writeCaptions, type CaptionScript } from './plan.js';
+export {
+  CaptionText,
+  applyCaptionText,
+  writeCaptions,
+  type CaptionScript,
+  type TitleChoice,
+} from './plan.js';

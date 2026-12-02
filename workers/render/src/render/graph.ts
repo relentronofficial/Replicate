@@ -1,4 +1,10 @@
-import { overlapSec, planDurationSec, segmentFrames, type EditPlan } from '@replicut/schemas';
+import {
+  overlapSec,
+  planDurationSec,
+  segmentFrames,
+  type EditPlan,
+  type SfxKind,
+} from '@replicut/schemas';
 import { TRANSITIONS, effectFilters } from './effects.js';
 
 /** Output format (PRD RN-7). */
@@ -29,7 +35,25 @@ export interface GraphInputs {
   /** ASS captions to burn in, and the directory of the caption fonts. */
   assPath: string | null;
   fontsDir: string;
+  /** Transparent title clips (Remotion): input index and output window, in plan order. */
+  titles?: { input: number; at: number; until: number }[];
 }
+
+/**
+ * Sound effects as FFmpeg source filters: synthesised here, so there is no third-party audio to
+ * license. Each returns a mono chain of about its natural length.
+ */
+export const SFX: Record<SfxKind, string> = {
+  pop: "aevalsrc='0.9*sin(2*PI*(1100-700*t/0.09)*t)*exp(-t*38)':s=48000:d=0.14",
+  ding: "aevalsrc='0.45*(sin(2*PI*1568*t)+0.6*sin(2*PI*2352*t)+0.3*sin(2*PI*3136*t))*exp(-t*5)':s=48000:d=0.9",
+  boom: "aevalsrc='1.0*sin(2*PI*(70-35*t)*t)*exp(-t*4.5)+0.25*sin(2*PI*140*t)*exp(-t*9)':s=48000:d=0.8",
+  whoosh:
+    'anoisesrc=d=0.5:c=pink:a=0.9:r=48000,highpass=f=400,lowpass=f=6000,' +
+    'afade=t=in:d=0.32:curve=exp,afade=t=out:st=0.32:d=0.18:curve=exp',
+  riser:
+    'anoisesrc=d=1.1:c=white:a=0.5:r=48000,bandpass=f=2500:width_type=o:w=2,' +
+    'afade=t=in:d=1.0:curve=qsin,afade=t=out:st=1.0:d=0.1',
+};
 
 type Segment = EditPlan['segments'][number];
 
@@ -212,6 +236,31 @@ export function buildGraph(inp: GraphInputs): { graph: string; video: string; au
       `[${video}]ass=filename='${filterPath(inp.assPath)}':fontsdir='${filterPath(inp.fontsDir)}'[vcap]`,
     );
     video = 'vcap';
+  }
+  // Motion-graphics titles on top of everything, each only inside its window.
+  (inp.titles ?? []).forEach((t, k) => {
+    parts.push(
+      `[${t.input}:v]setpts=PTS-STARTPTS+${r3(t.at)}/TB,format=yuva420p[tt${k}];` +
+        `[${video}][tt${k}]overlay=0:0:eof_action=pass:enable='between(t,${r3(t.at)},${r3(t.until)})'[vt${k}]`,
+    );
+    video = `vt${k}`;
+  });
+
+  // Sound effects under the speech, at their output times.
+  const sfx = plan.sfx ?? [];
+  if (sfx.length) {
+    sfx.forEach((x, k) => {
+      const ms = Math.round(x.at * 1000);
+      parts.push(
+        `${SFX[x.kind]},volume=${x.gainDb}dB,aformat=sample_rates=48000:channel_layouts=stereo,` +
+          `adelay=${ms}|${ms}[sfx${k}]`,
+      );
+    });
+    parts.push(
+      `[${speech}]${sfx.map((_, k) => `[sfx${k}]`).join('')}` +
+        `amix=inputs=${sfx.length + 1}:duration=first:normalize=0[speechfx]`,
+    );
+    speech = 'speechfx';
   }
 
   let audio = speech;

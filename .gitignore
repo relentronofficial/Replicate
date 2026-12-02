@@ -14,3 +14,4 @@ __pycache__/
 .DS_Store
 .next/
 next-env.d.ts
+workers/render/remotion-bundle/

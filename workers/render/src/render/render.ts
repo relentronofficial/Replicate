@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planDurationSec, type CaptionStyle, type EditPlan } from '@replicut/schemas';
 import { buildAss } from './captions.js';
+import { renderTitles } from './motion.js';
 import {
   ENCODE_ARGS,
   OUT,
@@ -81,7 +82,7 @@ export interface RenderOptions {
 }
 
 /**
- * Renders an EditPlan with FFmpeg. Reads only the source, the LUT and the music track: the
+ * Renders an EditPlan with FFmpeg (and Remotion for motion-graphics titles). Reads only the source, the LUT and the music track: the
  * reference never reaches the renderer (PRD 7.8). Calls `onProgress` with 0-100.
  */
 export async function render(
@@ -110,6 +111,12 @@ export async function render(
       await writeFile(assPath, ass);
     }
   }
+  // Motion graphics: each title as a short transparent clip, overlaid in its window.
+  const overlays = plan.overlays ?? [];
+  const clips = await renderTitles(overlays, `${files.output}.titles`);
+  const firstTitle = inputs.length / 2;
+  for (const clip of clips) inputs.push('-i', clip);
+  const titles = overlays.map((o, k) => ({ input: firstTitle + k, at: o.at, until: o.until }));
   const { graph, video, audio } = buildGraph({
     plan,
     source,
@@ -118,6 +125,7 @@ export async function render(
     lutPath: files.lut,
     assPath,
     fontsDir: FONTS_DIR,
+    titles,
   });
   const totalUs = planDurationSec(plan) * 1e6;
   const fontconfig = await isolatedFontconfig(dirname(files.output));
