@@ -35,9 +35,9 @@ jobs:
 
       - name: Check the repository secrets
         env:
-          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
-          GCP_WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER }}
-          GCP_SA_EMAIL: ${{ secrets.GCP_SA_EMAIL }}
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID || vars.GCP_PROJECT_ID }}
+          GCP_WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER || vars.GCP_WIF_PROVIDER }}
+          GCP_SA_EMAIL: ${{ secrets.GCP_SA_EMAIL || vars.GCP_SA_EMAIL }}
           APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
@@ -46,21 +46,21 @@ jobs:
             [ -n "${!name}" ] || missing+=("$name")
           done
           if [ ${#missing[@]} -gt 0 ]; then
-            echo "::error::Missing repository secrets: ${missing[*]} (run deploy/gcp/bootstrap.sh; see docs/deploy-gcp.md)"
+            echo "::error::Missing (as repository secrets or variables): ${missing[*]}. Add them under Settings -> Secrets and variables -> Actions -> Secrets (or Variables), at repository level, not environment level. See docs/deploy-gcp.md."
             exit 1
           fi
 
       - uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
-          service_account: ${{ secrets.GCP_SA_EMAIL }}
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER || vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL || vars.GCP_SA_EMAIL }}
 
       - uses: google-github-actions/setup-gcloud@v2
 
       - name: Settings
         id: s
         run: |
-          project='${{ secrets.GCP_PROJECT_ID }}'
+          project='${{ secrets.GCP_PROJECT_ID || vars.GCP_PROJECT_ID }}'
           gcloud config set project "$project"
           {
             echo "project=$project"

@@ -32,7 +32,7 @@ browser ──HTTPS──> Caddy (password) ──> web (Next.js) ──/api─�
 
    | Secret | Value |
    | --- | --- |
-   | `GCP_PROJECT_ID` | printed by the script |
+   | `GCP_PROJECT_ID` | printed by the script (not secret: a repository variable works too) |
    | `GCP_WIF_PROVIDER` | printed by the script |
    | `GCP_SA_EMAIL` | printed by the script |
    | `APP_PASSWORD` | a password you choose for the demo site |
