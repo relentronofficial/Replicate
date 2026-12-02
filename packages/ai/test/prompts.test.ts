@@ -4,7 +4,7 @@ import { PromptRegistry, parsePrompt, render } from '../src/index.js';
 describe('prompt registry', () => {
   it('loads every prompt with an id@version ref and a role', () => {
     const registry = new PromptRegistry();
-    expect(registry.get('style-judge')).toMatchObject({ ref: 'style-judge@1', role: 'vision' });
+    expect(registry.get('style-judge')).toMatchObject({ ref: 'style-judge@2', role: 'vision' });
     expect(registry.get('content-beats')).toMatchObject({ ref: 'content-beats@1', role: 'fast' });
     expect(() => registry.get('nope')).toThrow();
   });

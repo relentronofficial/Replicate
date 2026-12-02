@@ -1,6 +1,6 @@
 ---
 id: style-judge
-version: 1
+version: 2
 role: vision
 ---
 
@@ -12,7 +12,8 @@ Rules:
 
 - Numbers about timing, colour and motion were already measured by code and are given to you. Do not change them; judge only what needs eyes: caption style, typography, caption animation, transition types, extra effects and the music mood.
 - Use only values the JSON Schema allows. If you cannot tell, use "unknown" (captions) or null.
-- Captions: set `enabled: false` only if no frame shows burned-in captions or on-screen text.
+- Captions: any burned-in text counts: subtitles, and also big keyword titles that show one or two spoken words at a time (e.g. a huge "LEADS" over the speaker). Describe that text's look. Set `enabled: false` only if no frame shows any burned-in text.
+- Keyword titles: style "kinetic-bold", `wordsPerLine` 1 or 2, the case and colour you see, `position` where the text sits ("center" for mid-frame), `highlightColor` the accent colour of emphasised words.
 - Transition shares must add up to at most 1 and should keep the measured share of plain cuts.
 - Reply with JSON only, matching this JSON Schema:
 {{schema}}

@@ -7,7 +7,7 @@ import {
   heuristicBeats,
   judgeStyle,
   labelContent,
-  modelPlan,
+  writeCaptions,
   type ChatProvider,
 } from '@replicut/ai';
 import { JobDelivery, PlanInput, type JobFailure, type PlanResult } from '@replicut/schemas';
@@ -47,9 +47,10 @@ async function dataUrl(url: string): Promise<string> {
 
 /**
  * The plan job (PRD 7.1 engines 1-3): vision labels for a new StyleDNA, story beats for the
- * source, then the EditPlan. With a model, labelling failures fall back to measured values and
- * position-based beats; a plan the models cannot get right fails with PLAN_INVALID. Without a
- * model (offline), the deterministic planner is used.
+ * source, then the EditPlan. The plan's structure always comes from the deterministic planner (cuts
+ * from measured silences and word times, the reference's pace, effects and look); with a model,
+ * the caption text is rewritten in the chosen script. Model failures fall back to measured
+ * values, position-based beats and the recognised words.
  */
 export async function runPlan(
   input: PlanInput,
@@ -86,23 +87,32 @@ export async function runPlan(
   await report('writing_plan', 60);
   let editPlan;
   try {
-    editPlan = ai
-      ? await modelPlan(ai, style, content, input.captionScript)
-      : heuristicPlan(style, content);
+    // Structure from code (keep all speech, cut pauses, reference pace and effects); the model
+    // only rewrites caption text. If it cannot, the measured captions stay.
+    editPlan = heuristicPlan(style, content);
   } catch (err) {
-    if (err instanceof AiError || err instanceof PlanImpossible) {
-      const lastError = ai?.calls.findLast((c) => c.error)?.error;
+    if (err instanceof PlanImpossible) {
       throw new JobFailed(422, {
         code: 'PLAN_INVALID',
-        message: `${err.message}${lastError ? ` Last model error: ${lastError}` : ''}`.slice(
-          0,
-          480,
-        ),
+        message: err.message.slice(0, 480),
         retryable: false,
         aiCalls: ai?.calls ?? [],
       });
     }
     throw err;
+  }
+  if (ai) {
+    try {
+      editPlan = await writeCaptions(
+        ai,
+        editPlan,
+        input.captionScript,
+        content.durationSec,
+        content.keyPhrases,
+      );
+    } catch (err) {
+      if (!(err instanceof AiError)) throw err;
+    }
   }
   await report('writing_plan', 100);
   return { editPlan, styleDna: style, contentDna: content, aiCalls: ai?.calls ?? [] };

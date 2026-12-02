@@ -32,14 +32,14 @@ class HighlightItem(RootModel[str]):
     root: Annotated[str, Field(min_length=1)]
 
 
-class SegmentCaption(BaseModel):
+class CaptionCue(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
+    at: Annotated[float, Field(ge=0.0)]
+    until: Annotated[float, Field(ge=0.0)]
     lines: Annotated[list[Line], Field(max_length=3, min_length=1)]
-    highlight: list[HighlightItem]
-    style: Annotated[str, Field(min_length=1)]
-    anim: Annotated[str, Field(min_length=1)]
+    highlight: list[HighlightItem] | None = None
 
 
 class EffectType(
@@ -84,6 +84,17 @@ class Brand(BaseModel):
     )
     logo: Logo | None
     cta: Cta | None
+
+
+class SegmentCaption(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    lines: Annotated[list[Line], Field(max_length=3, min_length=1)]
+    highlight: list[HighlightItem]
+    style: Annotated[str, Field(min_length=1)]
+    anim: Annotated[str, Field(min_length=1)]
+    cues: Annotated[list[CaptionCue] | None, Field(max_length=40)] = None
 
 
 class SegmentEffect(BaseModel):

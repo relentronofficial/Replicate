@@ -21,4 +21,4 @@ export {
   labelContent,
   transcriptLines,
 } from './tasks.js';
-export { modelPlan, type CaptionScript } from './plan.js';
+export { CaptionText, applyCaptionText, writeCaptions, type CaptionScript } from './plan.js';

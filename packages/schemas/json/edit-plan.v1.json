@@ -150,6 +150,13 @@
         "anim": {
           "type": "string",
           "minLength": 1
+        },
+        "cues": {
+          "maxItems": 40,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CaptionCue"
+          }
         }
       },
       "required": [
@@ -157,6 +164,41 @@
         "highlight",
         "style",
         "anim"
+      ],
+      "additionalProperties": false
+    },
+    "CaptionCue": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "number",
+          "minimum": 0
+        },
+        "until": {
+          "type": "number",
+          "minimum": 0
+        },
+        "lines": {
+          "minItems": 1,
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "highlight": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "at",
+        "until",
+        "lines"
       ],
       "additionalProperties": false
     },

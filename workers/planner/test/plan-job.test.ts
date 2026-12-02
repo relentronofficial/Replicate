@@ -7,29 +7,43 @@ import { JobFailed, runPlan } from '../src/plan-job.js';
 import { planInput } from './fixtures.js';
 
 const noReport = async () => {};
-const validPlan: EditPlan = {
-  version: 1,
-  output: { w: 1080, h: 1920, fps: 30 },
-  segments: [
-    {
-      src: 'source',
-      in: 0,
-      out: 4.5,
-      speed: 1,
-      crop: { mode: 'face', scale: 1 },
-      effects: [{ type: 'punchZoom', at: 2.1, intensity: 0.3 }],
-    },
-    { src: 'source', in: 4.5, out: 9, speed: 1, crop: { mode: 'face', scale: 1.15 } },
-  ],
-};
-const outside = { ...validPlan, segments: [{ ...validPlan.segments[0]!, in: 0, out: 30 }] };
 
-describe('model plan', () => {
-  it('retries with the validator errors, falls back to the next model, then fails with PLAN_INVALID', async () => {
-    const provider = new FixtureProvider(() => ({ content: JSON.stringify(outside) }));
-    const err = await runPlan(planInput(), noReport, provider).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(JobFailed);
-    expect((err as JobFailed).failure).toMatchObject({ code: 'PLAN_INVALID', retryable: false });
+/** The caption text the reasoning model returns for every cue of a plan. */
+function captionReply(plan: EditPlan, suffix = '') {
+  return {
+    cues: plan.segments.flatMap((s, i) =>
+      (s.caption?.cues ?? []).map((c, k) => ({
+        id: `${i}.${k}`,
+        lines: c.lines.map((l) => `${l.toLowerCase()}${suffix}`),
+        highlight: [],
+      })),
+    ),
+  };
+}
+
+describe('plan with a model', () => {
+  it('keeps the code plan and lets the model rewrite only the caption text', async () => {
+    const offline = (await runPlan(planInput(), noReport, null)).editPlan;
+    const provider = new FixtureProvider(() => ({
+      content: JSON.stringify(captionReply(offline, '!')),
+      costUsd: 0.004,
+    }));
+    const result = PlanResult.parse(await runPlan(planInput(), noReport, provider));
+    // Same cuts, framing and effects as the deterministic plan.
+    expect(result.editPlan.segments.map((s) => [s.in, s.out, s.crop, s.effects])).toEqual(
+      offline.segments.map((s) => [s.in, s.out, s.crop, s.effects]),
+    );
+    const first = result.editPlan.segments[0]!.caption!;
+    expect(first.cues![0]!.lines[0]).toBe('business start!');
+    expect(first.cues![0]!.at).toBe(offline.segments[0]!.caption!.cues![0]!.at);
+    expect(result.aiCalls.map((c) => [c.promptRef, c.ok])).toEqual([['edit-captions@1', true]]);
+  });
+
+  it('retries a reply that drops cues, then keeps the recognised words', async () => {
+    const provider = new FixtureProvider(() => ({ content: JSON.stringify({ cues: [] }) }));
+    const offline = (await runPlan(planInput(), noReport, null)).editPlan;
+    const result = await runPlan(planInput(), noReport, provider);
+    expect(result.editPlan).toEqual(offline);
     expect(provider.requests.map((r) => r.model)).toEqual([
       'reason/one',
       'reason/one',
@@ -37,21 +51,30 @@ describe('model plan', () => {
       'reason/two',
     ]);
     const retry = provider.requests[1]!.messages.at(-1)!.content as string;
-    expect(retry).toContain('failed validation');
-    expect(retry).toContain('segments.0: ends at 30 s, after the source (24 s)');
+    expect(retry).toContain('missing cues: 0.0');
   });
 
-  it('returns the model plan with the call log', async () => {
-    const provider = new FixtureProvider([
-      { content: JSON.stringify(outside) },
-      { content: JSON.stringify(validPlan), costUsd: 0.004 },
-    ]);
-    const result = PlanResult.parse(await runPlan(planInput(), noReport, provider));
-    expect(result.editPlan).toEqual(validPlan);
-    expect(result.aiCalls.map((c) => [c.promptRef, c.ok])).toEqual([
-      ['edit-plan@1', false],
-      ['edit-plan@1', true],
-    ]);
+  it('rejects caption lines past the safe zone', async () => {
+    const offline = (await runPlan(planInput(), noReport, null)).editPlan;
+    const provider = new FixtureProvider(() => ({
+      content: JSON.stringify(captionReply(offline, ' and a much longer tail of words')),
+    }));
+    const result = await runPlan(planInput(), noReport, provider);
+    expect(result.editPlan).toEqual(offline);
+    const retry = provider.requests[1]!.messages.at(-1)!.content as string;
+    expect(retry).toContain('keep lines to 30');
+  });
+
+  it('fails with PLAN_INVALID when the source is too short, whatever the model', async () => {
+    const input = planInput();
+    input.contentDna = { ...input.contentDna, durationSec: 6, transcript: [], silences: [] };
+    const err = await runPlan(
+      input,
+      noReport,
+      new FixtureProvider(() => ({ content: '{}' })),
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(JobFailed);
+    expect((err as JobFailed).failure).toMatchObject({ code: 'PLAN_INVALID', retryable: false });
   });
 
   it('labels beats with the fast model when the source has none', async () => {
@@ -64,7 +87,7 @@ describe('model plan', () => {
     const provider = new FixtureProvider((req) =>
       req.model.startsWith('fast')
         ? { content: JSON.stringify(labels) }
-        : { content: JSON.stringify(validPlan) },
+        : { content: JSON.stringify({ cues: [] }) },
     );
     const result = await runPlan(input, noReport, provider);
     expect(result.contentDna.beats).toEqual(labels.beats);

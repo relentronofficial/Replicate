@@ -10,6 +10,7 @@ import {
 
 type Segment = EditPlan['segments'][number];
 type Word = ContentDNA['transcript'][number];
+type Caption = NonNullable<Segment['caption']>;
 
 /** Thrown when no valid plan exists for this source (e.g. under 7 s of usable footage). */
 export class PlanImpossible extends Error {}
@@ -37,12 +38,14 @@ export function keptRanges(content: ContentDNA): [number, number][] {
   return ranges.filter(([s, e]) => e - s >= 0.3).map(([s, e]) => [r3(s), r3(e)]);
 }
 
-/** Splits kept ranges into shots of about `target` s, at word gaps, with at most `maxWords` words. */
+/**
+ * Splits kept ranges into shots of about `target` s. A shot never ends inside a word: it ends at
+ * the word gap nearest the target. Stops at the Reel length cap.
+ */
 export function splitShots(
   ranges: [number, number][],
   words: Word[],
   target: number,
-  maxWords: number,
 ): [number, number][] {
   const shots: [number, number][] = [];
   let total = 0;
@@ -50,16 +53,14 @@ export function splitShots(
     let start = rs;
     while (start < re - 0.05 && total < MAX_REEL_SEC) {
       let end = Math.min(re, start + target);
-      const inside = words.filter((w) => w.s >= start && w.s < re);
-      if (inside.length > maxWords) {
-        // End after the last allowed word, unless the shot is already long enough.
-        const limit = inside[maxWords - 1]?.e ?? end;
-        end = Math.min(end, Math.max(limit, start + 0.6));
-      }
-      // Never end in the middle of a word.
       const cutWord = words.find((w) => w.s < end && w.e > end);
-      if (cutWord) end = Math.min(re, cutWord.e);
-      if (re - end < 0.6) end = re; // no tiny leftovers
+      if (cutWord) {
+        // The nearer of the word's two edges, as long as the shot stays at least 1 s.
+        const before = cutWord.s;
+        end = end - before < cutWord.e - end && before - start >= 1 ? before : cutWord.e;
+        end = Math.min(re, end);
+      }
+      if (re - end < 0.8) end = re; // no tiny leftovers
       end = Math.min(end, start + (MAX_REEL_SEC - total));
       shots.push([r3(start), r3(end)]);
       total += end - start;
@@ -75,16 +76,74 @@ function applyCase(text: string, mode: string): string {
   return text;
 }
 
-/** Up to two caption lines (<= 30 visible characters) from the words spoken in a shot. */
-function captionLines(words: string[], perLine: number): string[] {
+const graphemes = (text: string) =>
+  [...new Intl.Segmenter('ta', { granularity: 'grapheme' }).segment(text)].length;
+
+/** Lines of up to `perLine` words and 30 visible characters; a longer single word is cut. */
+export function wrapWords(words: string[], perLine: number): string[] {
   const lines: string[] = [];
-  for (let i = 0; i < words.length && lines.length < 2; i += perLine) {
-    let line = words.slice(i, i + perLine).join(' ');
-    while ([...line].length > PLAN_LIMITS.maxCaptionChars && line.includes(' '))
-      line = line.slice(0, line.lastIndexOf(' '));
-    if ([...line].length <= PLAN_LIMITS.maxCaptionChars) lines.push(line);
+  let line: string[] = [];
+  for (const w of words) {
+    const next = [...line, w].join(' ');
+    if (
+      line.length > 0 &&
+      (line.length >= perLine || graphemes(next) > PLAN_LIMITS.maxCaptionChars)
+    ) {
+      lines.push(line.join(' '));
+      line = [];
+    }
+    line.push(
+      graphemes(w) > PLAN_LIMITS.maxCaptionChars
+        ? [...new Intl.Segmenter('ta', { granularity: 'grapheme' }).segment(w)]
+            .slice(0, PLAN_LIMITS.maxCaptionChars)
+            .map((g) => g.segment)
+            .join('')
+        : w,
+    );
   }
+  if (line.length) lines.push(line.join(' '));
   return lines;
+}
+
+/**
+ * Word-timed caption cues for one shot (times from the measured word times): a new cue after a
+ * pause of 0.4 s or when the cue holds `linesPerCue` lines of `perLine` words. Times are seconds
+ * from the shot's start in the output.
+ */
+export function captionCues(
+  words: Word[],
+  shot: { in: number; out: number; speed: number },
+  perLine: number,
+  linesPerCue: number,
+): NonNullable<Caption['cues']> {
+  const dur = (shot.out - shot.in) / shot.speed;
+  const t = (x: number) => r3(Math.min(dur, Math.max(0, (x - shot.in) / shot.speed)));
+  const groups: Word[][] = [];
+  for (const w of words) {
+    const group = groups.at(-1);
+    const last = group?.at(-1);
+    if (group && last && w.s - last.e < 0.4 && group.length < perLine * linesPerCue) group.push(w);
+    else groups.push([w]);
+  }
+  const cues = groups.flatMap((g, k) => {
+    const first = g[0];
+    const last = g.at(-1);
+    if (!first || !last) return [];
+    const next = groups[k + 1]?.[0];
+    // A cue stays up until the next one (or 0.6 s after its last word); the last holds to the cut.
+    const end = next ? Math.min(next.s, last.e + 0.6) : shot.out;
+    return [
+      {
+        at: t(first.s),
+        until: t(end),
+        lines: wrapWords(
+          g.map((w) => w.w),
+          perLine,
+        ).slice(0, PLAN_LIMITS.maxCaptionLines),
+      },
+    ];
+  });
+  return cues.filter((c) => c.until - c.at >= 0.05 && c.lines.length > 0);
 }
 
 /** Distributes transition types over the joins by share (largest remainder, deterministic). */
@@ -136,7 +195,7 @@ export function heuristicPlan(style: StyleDNA, content: ContentDNA): EditPlan {
   const captions = style.captions;
   const perLine = captions !== 'unknown' && captions.enabled ? captions.wordsPerLine : 3;
   const shotTarget = Math.min(6, Math.max(1, editing?.avgShotSec ?? 2.5));
-  const shots = splitShots(keptRanges(content), content.transcript, shotTarget, perLine * 2);
+  const shots = splitShots(keptRanges(content), content.transcript, shotTarget);
   const total = shots.reduce((s, [a, b]) => s + b - a, 0);
   if (total < PLAN_LIMITS.minSec) {
     throw new PlanImpossible(
@@ -145,29 +204,47 @@ export function heuristicPlan(style: StyleDNA, content: ContentDNA): EditPlan {
   }
 
   const faces = (content.faceTrack ?? []).length > 0;
-  const varyScale = editing ? ['fast', 'very-fast'].includes(editing.pace) : false;
+  const zooms =
+    style.effects !== 'unknown' &&
+    style.effects.some((e) => ['punchZoom', 'zoomIn', 'zoomOut'].includes(e.type));
+  // Alternate framing unless the reference holds long, static shots.
+  const alternate = editing?.pace !== 'very-slow' || zooms;
+  const closeUp = editing && ['fast', 'very-fast'].includes(editing.pace) ? 1.12 : 1.18;
   const showCaptions = captions === 'unknown' || captions.enabled;
   const caseMode = captions !== 'unknown' && captions.enabled ? captions.case : 'sentence';
   const highlights = new Set(content.keyPhrases.flatMap((p) => p.toLowerCase().split(/\s+/)));
 
+  // Kinetic captions (one or two words per line) show one line at a time; others up to two.
+  const linesPerCue = perLine <= 2 ? 1 : 2;
   const segments: Segment[] = shots.map(([s, e], i) => {
-    const words = content.transcript
+    const spoken = content.transcript
       .filter((w) => w.s >= s - 0.05 && w.e <= e + 0.05)
-      .map((w) => applyCase(w.w, caseMode));
-    const lines = showCaptions ? captionLines(words, perLine) : [];
+      .map((w) => ({ ...w, w: applyCase(w.w, caseMode) }));
+    const cues = showCaptions
+      ? captionCues(spoken, { in: s, out: e, speed: 1 }, perLine, linesPerCue)
+      : [];
+    const highlight = (words: string[]) =>
+      words.filter((w) => highlights.has(w.toLowerCase())).slice(0, 3);
+    const [firstCue] = cues;
     return {
       src: 'source',
       in: s,
       out: e,
       speed: 1,
-      crop: { mode: faces ? 'face' : 'center', scale: varyScale && i % 2 === 1 ? 1.12 : 1 },
-      ...(lines.length
+      // Jump cuts alternate the framing (wide, then closer), as Reel editors do to hide them.
+      crop: { mode: faces ? 'face' : 'center', scale: alternate && i % 2 === 1 ? closeUp : 1 },
+      ...(firstCue
         ? {
             caption: {
-              lines,
-              highlight: words.filter((w) => highlights.has(w.toLowerCase())).slice(0, 3),
+              lines: firstCue.lines,
+              highlight: highlight(spoken.map((w) => w.w)),
               style: 'ref',
               anim: captions !== 'unknown' && captions.enabled ? captions.animation : 'pop',
+              cues: cues.map((c) => {
+                const words = c.lines.join(' ').split(/\s+/);
+                const h = highlight(words);
+                return h.length ? { ...c, highlight: h } : c;
+              }),
             },
           }
         : {}),
@@ -184,7 +261,9 @@ export function heuristicPlan(style: StyleDNA, content: ContentDNA): EditPlan {
     .map((b) => b.s);
   const slots = [
     ...beatStarts.map((t) => segments.findIndex((sg) => sg.in <= t + 0.05 && sg.out > t)),
-    ...segments.map((_, i) => i),
+    // Then every other shot (the wide ones first), so effects spread over the whole Reel.
+    ...segments.map((_, i) => i).filter((i) => i % 2 === 0),
+    ...segments.map((_, i) => i).filter((i) => i % 2 === 1),
   ].filter((i, k, all) => i >= 0 && all.indexOf(i) === k);
   const minutes = total / 60;
   // At most every other shot carries an effect, however busy the reference measured.

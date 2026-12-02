@@ -24,12 +24,28 @@ export const Crop = z
   })
   .meta({ id: 'Crop' });
 
+/**
+ * A timed caption inside a segment: shown from `at` to `until`, seconds from the segment's start
+ * in the output. Times come from the measured word times, never from a model.
+ */
+export const CaptionCue = z
+  .strictObject({
+    at: Seconds,
+    until: Seconds,
+    lines: z.array(z.string().min(1)).min(1).max(3),
+    highlight: z.array(z.string().min(1)).optional(),
+  })
+  .meta({ id: 'CaptionCue' });
+
 export const SegmentCaption = z
   .strictObject({
+    /** The segment's caption; shown for the whole segment when there are no cues. */
     lines: z.array(z.string().min(1)).min(1).max(3),
     highlight: z.array(z.string().min(1)),
     style: z.string().min(1),
     anim: z.string().min(1),
+    /** Word-timed captions, in order, replacing `lines` on screen. */
+    cues: z.array(CaptionCue).max(40).optional(),
   })
   .meta({ id: 'SegmentCaption' });
 

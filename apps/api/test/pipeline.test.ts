@@ -21,12 +21,12 @@ import {
 import { buildApp as buildPlanner } from '@replicut/planner/app';
 import { Dispatcher, JobQueue, Pipeline, httpJobHandler, type JobHandler } from '@replicut/queue';
 import { buildApp as buildRender } from '@replicut/render/app';
-import type {
-  AnalyzeRefResult,
-  AnalyzeSrcResult,
-  ContentDNA,
-  EditPlan,
-  StyleDNA,
+import {
+  planDurationSec,
+  type AnalyzeRefResult,
+  type AnalyzeSrcResult,
+  type ContentDNA,
+  type StyleDNA,
 } from '@replicut/schemas';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -54,7 +54,12 @@ let planner: FastifyInstance;
 let renderer: FastifyInstance;
 let callbacks: FastifyInstance;
 let urls: { planner: string; render: string; callback: string };
-const provider = new FixtureProvider((req) => replies(req.model));
+const provider = new FixtureProvider((req) =>
+  replies(
+    req.model,
+    req.messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n'),
+  ),
+);
 const dir = mkdtempSync(join(tmpdir(), 'replicut-pipeline-'));
 
 const style = JSON.parse(
@@ -63,6 +68,8 @@ const style = JSON.parse(
     'utf8',
   ),
 ) as StyleDNA;
+// The fixture's LUT path is a placeholder that is not in storage.
+if (style.visual !== 'unknown') delete style.visual.lut3d;
 const content: ContentDNA = {
   version: 1,
   durationSec: 12,
@@ -79,27 +86,17 @@ const content: ContentDNA = {
   silences: [],
   faceTrack: [],
 };
-/** The plan the "reasoning model" returns: recorded for this 12 s fixture. */
-const modelPlan: EditPlan = {
-  version: 1,
-  output: { w: 1080, h: 1920, fps: 30 },
-  segments: [
-    {
-      src: 'source',
-      in: 0,
-      out: 4,
-      speed: 1,
-      crop: { mode: 'center', scale: 1 },
-      caption: { lines: ['VANAKKAM FRIENDS'], highlight: ['FRIENDS'], style: 'ref', anim: 'pop' },
-      effects: [{ type: 'punchZoom', at: 0.2, intensity: 0.3 }],
-      transitionOut: { type: 'whip', dur: 0.25 },
-    },
-    { src: 'source', in: 4, out: 8, speed: 1, crop: { mode: 'center', scale: 1.15 } },
-    { src: 'source', in: 8.5, out: 11.5, speed: 1, crop: { mode: 'center', scale: 1 } },
-  ],
-};
+/** The caption pass's "reasoning model": echoes every cue it is given, in lower case. */
+function captionReply(prompt: string) {
+  const cues = [...prompt.matchAll(/^(\d+\.\d+): (.*)$/gm)].map(([, id, text]) => ({
+    id,
+    lines: text!.split(' / ').map((l) => l.toLowerCase()),
+    highlight: [],
+  }));
+  return { cues };
+}
 
-function replies(model: string) {
+function replies(model: string, prompt: string) {
   if (model.startsWith('vision')) {
     return {
       content: JSON.stringify({
@@ -110,7 +107,7 @@ function replies(model: string) {
       }),
     };
   }
-  return { content: JSON.stringify(modelPlan), costUsd: 0.003 };
+  return { content: JSON.stringify(captionReply(prompt)), costUsd: 0.003 };
 }
 
 beforeAll(async () => {
@@ -267,7 +264,12 @@ describe('analyze -> plan -> render', () => {
     const [row] = await handle.db.select().from(generations).where(eq(generations.id, gen.id));
     expect(row?.errorCode).toBeNull();
     expect(row?.status).toBe('completed');
-    expect(row?.editPlan).toEqual(modelPlan);
+    // The plan keeps all 12 s of speech; the model rewrote the caption text (lower case).
+    const plan = row!.editPlan!;
+    expect(planDurationSec(plan)).toBeGreaterThan(10);
+    const cueText = plan.segments.flatMap((s) => (s.caption?.cues ?? []).flatMap((c) => c.lines));
+    expect(cueText.length).toBeGreaterThan(0);
+    expect(cueText.every((l) => l === l.toLowerCase())).toBe(true);
 
     // The Reel: an asset in the renders bucket that ffprobe accepts as 1080x1920 H.264.
     const [output] = await handle.db
@@ -299,7 +301,7 @@ describe('analyze -> plan -> render', () => {
       width: 1080,
       height: 1920,
     });
-    expect(Number(probe.format.duration)).toBeCloseTo(4 + 4 + 3 - 0.25, 0);
+    expect(Number(probe.format.duration)).toBeCloseTo(planDurationSec(plan), 0);
 
     // Vision labels were stored on the StyleDNA, and every model call was logged.
     const [dna] = await handle.db
@@ -315,6 +317,6 @@ describe('analyze -> plan -> render', () => {
     expect(dna?.judged).toBe(true);
     expect(dna?.data.music !== 'unknown' && dna?.data.music.mood).toBe('upbeat');
     const calls = await handle.db.select().from(aiCalls).where(eq(aiCalls.generationId, gen.id));
-    expect(calls.map((c) => c.promptRef).sort()).toEqual(['edit-plan@1', 'style-judge@1']);
+    expect(calls.map((c) => c.promptRef).sort()).toEqual(['edit-captions@1', 'style-judge@2']);
   }, 240_000);
 });

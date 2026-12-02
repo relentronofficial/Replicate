@@ -151,6 +151,8 @@ export function buildGraph(inp: GraphInputs): { graph: string; video: string; au
         'setsar=1',
         `trim=end_frame=${frames}`,
         'setpts=PTS-STARTPTS',
+        // concat outputs the AV timebase; xfade needs both inputs on the same one.
+        'settb=AVTB',
         `format=yuv420p[v${i}]`,
       ].join(','),
     );

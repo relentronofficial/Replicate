@@ -14,30 +14,27 @@ openrouter.ai/models (the model must accept audio input).
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import os
 import re
 import time
 import unicodedata
-import urllib.error
-import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
 
-from replicut_analyze.analysis.asr import FasterWhisperAsr, Word, align_words, read_wav
+from replicut_analyze.analysis.asr import (
+    FasterWhisperAsr,
+    Opener,
+    Word,
+    _urlopen,
+    align_words,
+    openrouter_words,
+    read_wav,
+)
 
 RATE = 16000
 TIMING_TOLERANCE_SEC = 0.12
-OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-
-OPENROUTER_PROMPT = (
-    "Transcribe this speech exactly as spoken. It may be Tamil, English or a mix (Tanglish). "
-    "Write Tamil words in {script}. Give every word with its start and end time in seconds. "
-    'Reply with JSON only: {{"words":[{{"w":"word","s":0.0,"e":0.4}}]}}'
-)
 
 
 def normalise(text: str) -> str:
@@ -133,82 +130,13 @@ def whisper_transcriber(model: str, language: str | None) -> Transcriber:
     return lambda wav: (asr.transcribe(wav), None)
 
 
-def parse_openrouter_words(content: str) -> list[Word]:
-    fenced = re.search(r"```(?:json)?\s*(.*?)```", content, re.S)
-    data: Any = json.loads(fenced.group(1) if fenced else content)
-    items = (
-        data if isinstance(data, list) else data.get("words", [])
-    )  # some models omit the wrapper
-    out: list[Word] = []
-    for item in items:
-        try:
-            s, e = float(item["s"]), float(item["e"])
-            out.append(Word(str(item["w"]), round(s, 3), round(max(e, s), 3)))
-        except (KeyError, TypeError, ValueError):
-            continue
-    return out
-
-
 def openrouter_transcriber(
     model: str,
     script: str,
     api_key: str,
-    opener: Callable[[urllib.request.Request], Any] = lambda r: urllib.request.urlopen(
-        r, timeout=180
-    ),  # noqa: S310
+    opener: Opener = _urlopen,
 ) -> Transcriber:
-    def run(wav: Path) -> tuple[list[Word], float | None]:
-        body = {
-            "model": model,
-            "temperature": 0,
-            "max_tokens": 2048,  # a looping model must not run up the bill
-            "usage": {"include": True},
-            "provider": {"data_collection": "deny"},
-            "response_format": {"type": "json_object"},
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": OPENROUTER_PROMPT.format(script=script)},
-                        {
-                            "type": "input_audio",
-                            "input_audio": {
-                                "data": base64.b64encode(wav.read_bytes()).decode(),
-                                "format": "wav",
-                            },
-                        },
-                    ],
-                }
-            ],
-        }
-
-        def send(payload: dict[str, Any]) -> Any:
-            request = urllib.request.Request(
-                OPENROUTER_URL,
-                data=json.dumps(payload).encode(),
-                headers={
-                    "authorization": f"Bearer {api_key}",
-                    "content-type": "application/json",
-                    "http-referer": "https://replicut.ai",
-                    "x-title": "Replicut ASR eval",
-                },
-                method="POST",
-            )
-            with opener(request) as response:
-                return json.loads(response.read())
-
-        try:
-            reply = send(body)
-        except urllib.error.HTTPError as err:
-            if err.code != 400:
-                raise
-            # Some audio models reject response_format; ask for JSON in the prompt only.
-            reply = send({k: v for k, v in body.items() if k != "response_format"})
-        content = reply["choices"][0]["message"]["content"] or ""
-        cost = reply.get("usage", {}).get("cost")
-        return parse_openrouter_words(content), float(cost) if cost is not None else None
-
-    return run
+    return lambda wav: openrouter_words(wav, model, api_key, script, opener)
 
 
 def load_dataset(directory: Path) -> list[tuple[Path, list[Word]]]:

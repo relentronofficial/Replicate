@@ -140,14 +140,10 @@ export function buildAss(
   style: CaptionStyle,
 ): string | null {
   const events: string[] = [];
-  plan.segments.forEach((s, i) => {
-    if (!s.caption) return;
-    const lines = s.caption.lines.map((l) =>
-      highlight(
-        escapeAss(applyCase(l, style.case)),
-        s.caption?.highlight ?? [],
-        assColour(style.highlightColor),
-      ),
+  const event = (text: string[], words: string[], from: number, to: number) => {
+    if (to - from < 0.01) return;
+    const lines = text.map((l) =>
+      highlight(escapeAss(applyCase(l, style.case)), words, assColour(style.highlightColor)),
     );
     const { size, anchor, y } = layout(lines.length, style);
     const pos = `\\an${anchor}\\pos(${FRAME.w / 2},${y})\\fs${size}`;
@@ -157,8 +153,25 @@ export function buildAss(
         : '';
     const tags = `{${slide ? `\\an${anchor}\\fs${size}${slide}` : pos}${animationTags(style.animation)}}`;
     events.push(
-      `Dialogue: 0,${assTime(starts[i] ?? 0)},${assTime(ends[i] ?? 0)},Caption,,0,0,0,,${tags}${lines.join('\\N')}`,
+      `Dialogue: 0,${assTime(from)},${assTime(to)},Caption,,0,0,0,,${tags}${lines.join('\\N')}`,
     );
+  };
+  plan.segments.forEach((s, i) => {
+    if (!s.caption) return;
+    const start = starts[i] ?? 0;
+    const end = ends[i] ?? 0;
+    if (s.caption.cues?.length) {
+      for (const c of s.caption.cues) {
+        event(
+          c.lines,
+          c.highlight ?? s.caption.highlight,
+          Math.min(end, start + c.at),
+          Math.min(end, start + c.until),
+        );
+      }
+    } else {
+      event(s.caption.lines, s.caption.highlight, start, end);
+    }
   });
   if (events.length === 0) return null;
   const p = PRESETS[style.preset];

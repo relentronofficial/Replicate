@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import base64
+import json
 import os
+import re
+import urllib.error
+import urllib.request
 import wave
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 import numpy.typing as npt
@@ -92,14 +98,160 @@ def read_wav(path: Path) -> npt.NDArray[np.float32]:
     return (pcm.astype(np.float32) / 32768.0).copy()
 
 
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_PROMPT = (
+    "Transcribe this speech exactly as spoken. It may be Tamil, English or a mix (Tanglish). "
+    "Write Tamil words in {script}. Give every word with its start and end time in seconds. "
+    'Reply with JSON only: {{"words":[{{"w":"word","s":0.0,"e":0.4}}]}}'
+)
+Opener = Callable[[urllib.request.Request], Any]
+
+
+def _urlopen(request: urllib.request.Request) -> Any:
+    return urllib.request.urlopen(request, timeout=180)  # noqa: S310 (fixed https URL)
+
+
+def parse_openrouter_words(content: str) -> list[Word]:
+    """Words from a model reply: {"words": [...]}, a bare list, or either inside a code fence."""
+    fenced = re.search(r"```(?:json)?\s*(.*?)```", content, re.S)
+    data: Any = json.loads(fenced.group(1) if fenced else content)
+    items = data if isinstance(data, list) else data.get("words", [])
+    out: list[Word] = []
+    for item in items:
+        try:
+            s, e = float(item["s"]), float(item["e"])
+            text = str(item["w"]).strip()
+        except (KeyError, TypeError, ValueError):
+            continue
+        if text:
+            out.append(Word(text, round(s, 3), round(max(e, s), 3)))
+    return out
+
+
+def openrouter_words(
+    wav: Path,
+    model: str,
+    api_key: str,
+    script: str = "Tamil script",
+    opener: Opener = _urlopen,
+) -> tuple[list[Word], float | None]:
+    """One OpenRouter audio-model call: the words with the model's own (rough) times, and cost."""
+    body: dict[str, Any] = {
+        "model": model,
+        "temperature": 0,
+        "max_tokens": 8192,  # about 5 minutes of speech; a looping model must not run up the bill
+        "usage": {"include": True},
+        "provider": {"data_collection": "deny"},
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": OPENROUTER_PROMPT.format(script=script)},
+                    {
+                        "type": "input_audio",
+                        "input_audio": {
+                            "data": base64.b64encode(wav.read_bytes()).decode(),
+                            "format": "wav",
+                        },
+                    },
+                ],
+            }
+        ],
+    }
+
+    def send(payload: dict[str, Any]) -> Any:
+        request = urllib.request.Request(
+            OPENROUTER_URL,
+            data=json.dumps(payload).encode(),
+            headers={
+                "authorization": f"Bearer {api_key}",
+                "content-type": "application/json",
+                "http-referer": "https://replicut.ai",
+                "x-title": "Replicut",
+            },
+            method="POST",
+        )
+        with opener(request) as response:
+            return json.loads(response.read())
+
+    try:
+        reply = send(body)
+    except urllib.error.HTTPError as err:
+        if err.code != 400:
+            raise
+        # Some audio models reject response_format; ask for JSON in the prompt only.
+        reply = send({k: v for k, v in body.items() if k != "response_format"})
+    content = reply["choices"][0]["message"]["content"] or ""
+    cost = reply.get("usage", {}).get("cost")
+    return parse_openrouter_words(content), float(cost) if cost is not None else None
+
+
+class OpenRouterAsr:
+    """An audio-capable model on OpenRouter. On Tamil and Tanglish it was far more accurate than
+    Whisper (docs/evaluation); its word times are rough, so align_words snaps them to the audio."""
+
+    name = "openrouter"
+
+    def __init__(self, model: str, api_key: str, opener: Opener = _urlopen) -> None:
+        self.model = model
+        self.api_key = api_key
+        self.opener = opener
+
+    def transcribe(self, wav: Path) -> list[Word]:
+        try:
+            words, _ = openrouter_words(
+                wav,
+                self.model,
+                self.api_key,
+                "Tamil script, and English words in Latin letters",
+                self.opener,
+            )
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as err:
+            # HTTP and network errors are OSError; a malformed reply is one of the others.
+            raise AsrUnavailable(f"{self.model} failed: {type(err).__name__}") from err
+        return sorted(words, key=lambda w: w.s)
+
+
+class FallbackAsr:
+    """Tries providers in order; the next one runs when a provider is unavailable."""
+
+    def __init__(self, providers: list[AsrProvider]) -> None:
+        self.providers = providers
+        self.name = "+".join(p.name for p in providers)
+
+    def transcribe(self, wav: Path) -> list[Word]:
+        errors: list[str] = []
+        for provider in self.providers:
+            try:
+                return provider.transcribe(wav)
+            except AsrUnavailable as err:
+                errors.append(str(err))
+        raise AsrUnavailable("; ".join(errors) or "no speech provider")
+
+
 def provider_from_env() -> AsrProvider:
-    """ASR_PROVIDER = faster-whisper (default) | none; ASR_MODEL (default large-v3, PRD 6.1)."""
+    """ASR_PROVIDER = openrouter | faster-whisper (default) | none.
+
+    openrouter: ASR_OPENROUTER_MODELS (comma-separated, tried in order) with OPENROUTER_API_KEY,
+    then faster-whisper as the fallback. faster-whisper: ASR_MODEL (default large-v3, PRD 6.1)."""
     kind = os.environ.get("ASR_PROVIDER", "faster-whisper")
     if kind == "none":
         return NoAsr()
+    language = os.environ.get("ASR_LANGUAGE", "ta") or None
+    whisper = FasterWhisperAsr(os.environ.get("ASR_MODEL", "large-v3"), language)
     if kind == "faster-whisper":
-        language = os.environ.get("ASR_LANGUAGE", "ta") or None
-        return FasterWhisperAsr(os.environ.get("ASR_MODEL", "large-v3"), language)
+        return whisper
+    if kind == "openrouter":
+        key = os.environ.get("OPENROUTER_API_KEY", "")
+        if not key:
+            return whisper
+        models = os.environ.get(
+            "ASR_OPENROUTER_MODELS", "google/gemini-3.8-flash,google/gemini-3.5-flash-lite"
+        )
+        return FallbackAsr(
+            [OpenRouterAsr(m.strip(), key) for m in models.split(",") if m.strip()] + [whisper]
+        )
     raise ValueError(f"unknown ASR_PROVIDER {kind!r}")
 
 

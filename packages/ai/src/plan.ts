@@ -1,6 +1,6 @@
-import { EditPlan, validatePlan, type ContentDNA, type StyleDNA } from '@replicut/schemas';
+import { EditPlan, PLAN_LIMITS, validatePlan } from '@replicut/schemas';
+import { z } from 'zod';
 import type { AiService } from './service.js';
-import { transcriptLines } from './tasks.js';
 
 export type CaptionScript = 'latn' | 'taml' | 'mixed';
 
@@ -10,32 +10,104 @@ const SCRIPT_NAMES: Record<CaptionScript, string> = {
   mixed: 'Tamil script for Tamil words and Latin letters for English words',
 };
 
-/** Reasoning-model plan (PRD 7.1 engine 3), checked by the code validator with retries. */
-export async function modelPlan(
-  ai: AiService,
-  style: StyleDNA,
-  content: ContentDNA,
-  script: CaptionScript,
-): Promise<EditPlan> {
-  const avgShot = style.editing === 'unknown' ? 2.5 : style.editing.avgShotSec;
-  const { data } = await ai.run({
-    promptId: 'edit-plan',
-    schema: EditPlan,
-    vars: {
-      duration: content.durationSec.toFixed(2),
-      avgShot: avgShot.toFixed(2),
-      script: SCRIPT_NAMES[script],
-      style: JSON.stringify(style),
-      beats:
-        content.beats
-          .map((b) => `${b.beat} ${b.s.toFixed(2)}-${b.e.toFixed(2)}: ${b.text}`)
-          .join('\n') || '(none)',
-      silences:
-        content.silences.map((s) => `${s.s.toFixed(2)}-${s.e.toFixed(2)}`).join(', ') || '(none)',
-      transcript: transcriptLines(content) || '(no speech)',
-    },
-    validate: (plan) => validatePlan(plan, { sourceDurationSec: content.durationSec }),
-    temperature: 0.3,
+/** What the model returns for the caption pass: new text for each cue, by id. */
+export const CaptionText = z.object({
+  cues: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        lines: z.array(z.string().min(1)).min(1).max(PLAN_LIMITS.maxCaptionLines),
+        highlight: z.array(z.string().min(1)).max(3),
+      }),
+    )
+    .max(400),
+});
+export type CaptionText = z.infer<typeof CaptionText>;
+
+interface CueRef {
+  id: string;
+  seg: number;
+  cue: number;
+  text: string;
+}
+
+function cueRefs(plan: EditPlan): CueRef[] {
+  return plan.segments.flatMap((s, seg) =>
+    (s.caption?.cues ?? []).map((c, cue) => ({
+      id: `${seg}.${cue}`,
+      seg,
+      cue,
+      text: c.lines.join(' / '),
+    })),
+  );
+}
+
+/** Puts the model's caption text into the plan's cues; timings and everything else stay. */
+export function applyCaptionText(plan: EditPlan, text: CaptionText): EditPlan {
+  const byId = new Map(text.cues.map((c) => [c.id, c]));
+  return EditPlan.parse({
+    ...plan,
+    segments: plan.segments.map((s, seg) => {
+      const [first] = s.caption?.cues ?? [];
+      if (!s.caption?.cues || !first) return s;
+      const cues = s.caption.cues.map((c, k) => {
+        const t = byId.get(`${seg}.${k}`);
+        if (!t) return c;
+        return {
+          at: c.at,
+          until: c.until,
+          lines: t.lines,
+          ...(t.highlight.length ? { highlight: t.highlight } : {}),
+        };
+      });
+      return {
+        ...s,
+        caption: {
+          ...s.caption,
+          lines: cues[0]?.lines ?? first.lines,
+          highlight: [...new Set(cues.flatMap((c) => c.highlight ?? []))].slice(0, 6),
+          cues,
+        },
+      };
+    }),
   });
-  return data;
+}
+
+/**
+ * Caption pass (PRD 7.1 engine 3, judgement only): the plan's structure, cuts and caption
+ * timings come from code; the reasoning model rewrites each caption cue's words in the chosen
+ * script, fixing recognition errors, and picks the words to highlight. Every cue must come back,
+ * and the result must pass the plan validator.
+ */
+export async function writeCaptions(
+  ai: AiService,
+  plan: EditPlan,
+  script: CaptionScript,
+  sourceDurationSec: number,
+  keyPhrases: string[],
+): Promise<EditPlan> {
+  const refs = cueRefs(plan);
+  if (refs.length === 0) return plan;
+  const { data } = await ai.run({
+    promptId: 'edit-captions',
+    schema: CaptionText,
+    vars: {
+      script: SCRIPT_NAMES[script],
+      maxChars: String(PLAN_LIMITS.maxCaptionChars),
+      keyPhrases: keyPhrases.join(', ') || '(none)',
+      cues: refs.map((r) => `${r.id}: ${r.text}`).join('\n'),
+    },
+    validate: (text) => {
+      const ids = new Set(text.cues.map((c) => c.id));
+      const missing = refs.filter((r) => !ids.has(r.id)).map((r) => r.id);
+      const errors = missing.length ? [`missing cues: ${missing.join(', ')}`] : [];
+      try {
+        return [...errors, ...validatePlan(applyCaptionText(plan, text), { sourceDurationSec })];
+      } catch (err) {
+        return [...errors, String(err).slice(0, 300)];
+      }
+    },
+    temperature: 0.2,
+  });
+  return applyCaptionText(plan, data);
 }

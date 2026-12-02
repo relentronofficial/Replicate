@@ -15,6 +15,7 @@ import {
   PRESETS,
   SAFE_BOTTOM,
   SAFE_TOP,
+  buildAss,
   layout,
 } from '../src/render/captions.js';
 import { EFFECTS, TRANSITIONS } from '../src/render/effects.js';
@@ -268,4 +269,29 @@ describe('caption safe zone', () => {
     },
     60_000,
   );
+});
+
+describe('timed caption cues', () => {
+  it('shows each cue only while its words are spoken, clipped to the segment', () => {
+    const p = plan([
+      segment({
+        caption: {
+          lines: ['VANAKKAM'],
+          highlight: [],
+          style: 'ref',
+          anim: 'pop',
+          cues: [
+            { at: 0.2, until: 0.9, lines: ['VANAKKAM'] },
+            { at: 1.0, until: 9, lines: ['LEADS'], highlight: ['LEADS'] },
+          ],
+        },
+      }),
+    ]);
+    const ass = buildAss(p, [10], [12], DEFAULT_CAPTION_STYLE)!;
+    const dialogue = ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
+    expect(dialogue).toHaveLength(2);
+    expect(dialogue[0]).toMatch(/^Dialogue: 0,0:00:10\.20,0:00:10\.90,.*VANAKKAM$/);
+    expect(dialogue[1]).toMatch(/^Dialogue: 0,0:00:11\.00,0:00:12\.00,/);
+    expect(dialogue[1]).toContain('{\\c&H42C5F4&}LEADS');
+  });
 });

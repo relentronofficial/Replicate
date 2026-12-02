@@ -174,7 +174,28 @@ describe('render', () => {
       { source: colours, lut: null, music: null, output: shaky },
     );
     expect(rgbFrames(shaky, 4, 4).length).toBeGreaterThanOrEqual(59);
-  });
+  }, 120_000);
+
+  it('crossfades after plain cuts and effects (concat and xfade timebases match)', async () => {
+    const mixed = join(dir, 'mixed.mp4');
+    await render(
+      plan([
+        { in: 0, out: 1.4, effects: [{ type: 'punchZoom', at: 0.05, intensity: 0.25 }] },
+        {
+          in: 1.4,
+          out: 2.4,
+          crop: { mode: 'center', scale: 1.12 },
+          transitionOut: { type: 'whip', dur: 0.25 },
+        },
+        { in: 2.4, out: 3.8 },
+        { in: 3.8, out: 4.8, transitionOut: { type: 'fade', dur: 0.25 } },
+        { in: 4.8, out: 6 },
+      ]),
+      [],
+      { source: colours, lut: null, music: null, output: mixed },
+    );
+    expect(rgbFrames(mixed, 4, 4).length).toBeGreaterThanOrEqual(164);
+  }, 120_000);
 
   it('rejects a segment past the end of the source', async () => {
     await expect(

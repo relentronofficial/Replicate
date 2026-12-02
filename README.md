@@ -34,7 +34,7 @@ What runs where:
 Settings that matter:
 
 - **`OPENROUTER_API_KEY`** (in `.env`): without it the planner runs **offline**: no model calls, measured StyleDNA only, story beats by position and a deterministic EditPlan. With it, the vision, beat and plan prompts in `packages/ai/prompts` run through the models in the `ai_models` table.
-- **`ASR_PROVIDER`** / **`ASR_MODEL`**: speech recognition for captions. The default is faster-whisper `large-v3`, a ~3 GB download from Hugging Face on the first source analysis (cached in a volume). `ASR_PROVIDER=none docker compose up` skips it: no transcript, so no captions.
+- **`ASR_PROVIDER`** / **`ASR_MODEL`**: speech recognition for captions. The default, `openrouter`, sends the source's audio to the models in `ASR_OPENROUTER_MODELS` (Gemini first; the most accurate on Tamil in `docs/evaluation`) and falls back to faster-whisper `ASR_MODEL` (`large-v3`, a ~3 GB download from Hugging Face on first use, cached in a volume). Without `OPENROUTER_API_KEY` it uses faster-whisper. `ASR_PROVIDER=faster-whisper` keeps audio local; `ASR_PROVIDER=none` skips transcription (no captions).
 
 `docker compose down -v` stops the stack and deletes its data.
 

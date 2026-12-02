@@ -50,12 +50,23 @@ export function validatePlan(plan: EditPlan, ctx: { sourceDurationSec: number })
         );
       }
     }
-    s.caption?.lines.forEach((line, k) => {
+    const tooLong = (line: string, where: string) => {
       if (graphemes(line) > PLAN_LIMITS.maxCaptionChars) {
         errors.push(
-          `${at}.caption.lines.${k}: ${graphemes(line)} characters; keep lines to ${PLAN_LIMITS.maxCaptionChars} so captions stay inside the safe zone`,
+          `${where}: ${graphemes(line)} characters; keep lines to ${PLAN_LIMITS.maxCaptionChars} so captions stay inside the safe zone`,
         );
       }
+    };
+    s.caption?.lines.forEach((line, k) => tooLong(line, `${at}.caption.lines.${k}`));
+    s.caption?.cues?.forEach((c, k) => {
+      const where = `${at}.caption.cues.${k}`;
+      c.lines.forEach((line, l) => tooLong(line, `${where}.lines.${l}`));
+      if (c.until <= c.at) errors.push(`${where}: until (${c.until}) must be after at (${c.at})`);
+      if (c.at >= dur)
+        errors.push(`${where}: at ${c.at} s is after the segment ends (${dur.toFixed(2)} s)`);
+      const prev = s.caption?.cues?.[k - 1];
+      if (prev && c.at < prev.until - 0.01)
+        errors.push(`${where}: starts at ${c.at} s, before cue ${k - 1} ends`);
     });
   });
   const total = planDurationSec(plan);

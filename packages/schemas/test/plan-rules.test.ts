@@ -52,6 +52,57 @@ describe('validatePlan', () => {
       /total length 6\.80 s/,
     ],
     [
+      'a caption cue past the segment',
+      plan([
+        seg({
+          caption: {
+            lines: ['a'],
+            highlight: [],
+            style: 'ref',
+            anim: 'pop',
+            cues: [{ at: 4.2, until: 4.5, lines: ['a'] }],
+          },
+        }),
+        seg({ in: 5, out: 9 }),
+      ]),
+      /segments\.0\.caption\.cues\.0: at 4\.2 s is after the segment ends/,
+    ],
+    [
+      'overlapping caption cues',
+      plan([
+        seg({
+          caption: {
+            lines: ['a'],
+            highlight: [],
+            style: 'ref',
+            anim: 'pop',
+            cues: [
+              { at: 0, until: 2, lines: ['a'] },
+              { at: 1.5, until: 3, lines: ['b'] },
+            ],
+          },
+        }),
+        seg({ in: 5, out: 9 }),
+      ]),
+      /cues\.1: starts at 1\.5 s, before cue 0 ends/,
+    ],
+    [
+      'a caption cue line past 30 characters',
+      plan([
+        seg({
+          caption: {
+            lines: ['a'],
+            highlight: [],
+            style: 'ref',
+            anim: 'pop',
+            cues: [{ at: 0, until: 2, lines: ['x'.repeat(31)] }],
+          },
+        }),
+        seg({ in: 5, out: 9 }),
+      ]),
+      /cues\.0\.lines\.0: 31 characters/,
+    ],
+    [
       'an effect after the segment ends',
       plan([seg({ effects: [{ type: 'flash', at: 5, intensity: 0.5 }] }), seg({ in: 5, out: 9 })]),
       /segments\.0\.effects\.0: at 5 s is after the segment ends/,

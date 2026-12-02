@@ -116,9 +116,13 @@ services:
     restart: unless-stopped
     build: { context: workers/analyze }
     environment:
-      # faster-whisper downloads the model from Hugging Face on first use (large-v3: ~3 GB).
-      # ASR_PROVIDER=none skips transcription (no captions) on machines without the model.
-      ASR_PROVIDER: ${ASR_PROVIDER:-faster-whisper}
+      # openrouter: an audio model on OpenRouter (most accurate on Tamil, docs/evaluation), then
+      # faster-whisper when it fails or OPENROUTER_API_KEY is unset. faster-whisper downloads its
+      # model from Hugging Face on first use (large-v3: ~3 GB).
+      # ASR_PROVIDER=none skips transcription (no captions).
+      ASR_PROVIDER: ${ASR_PROVIDER:-openrouter}
+      ASR_OPENROUTER_MODELS: ${ASR_OPENROUTER_MODELS:-google/gemini-3.8-flash,google/gemini-3.5-flash-lite}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       ASR_MODEL: ${ASR_MODEL:-large-v3}
       ASR_LANGUAGE: ${ASR_LANGUAGE:-ta}
     volumes: ['asrmodels:/home/app/.cache/huggingface']
