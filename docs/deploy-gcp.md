@@ -70,6 +70,13 @@ take a few minutes. Sign in with user `replicut` and your `APP_PASSWORD`.
   `replicut-allow-web`, the Artifact Registry repository `replicut` and the two secrets, or delete
   the whole project.
 
+## If the workflow says secrets are missing
+
+The first step checks every value before touching Google Cloud. If it reports names as missing,
+they are not stored where the workflow can read them. Check
+Settings → Secrets and variables → **Actions** (not Codespaces or Dependabot), at **repository**
+level (not under Settings → Environments), one name per value, exactly as in the table above.
+
 ## Organization policy restrictions
 
 - **Service-account key creation disabled** (`iam.disableServiceAccountKeyCreation`): not a problem;
