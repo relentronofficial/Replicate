@@ -59,6 +59,10 @@ The MVP API (all under `/v1/workspaces/:wid`; the seeded workspace is `01936b2a-
 | `GET /generations/:gid/events`     | Server-Sent Events progress stream                                     |
 | `POST /generations/:gid/download`  | Short-lived URL of the finished Reel                                   |
 
+## Google Cloud demo
+
+A temporary demo runs the same stack on one Compute Engine VM behind Caddy (HTTPS on a free `sslip.io` address, one shared password). One-time setup with `deploy/gcp/bootstrap.sh` in Cloud Shell, then the **Deploy (Google Cloud demo)** workflow: see [docs/deploy-gcp.md](docs/deploy-gcp.md).
+
 ## Development
 
 Requires Node 22, pnpm 10, [uv](https://docs.astral.sh/uv/) and Docker (database tests start Postgres 16 with Testcontainers).

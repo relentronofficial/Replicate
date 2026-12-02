@@ -1,0 +1,71 @@
+# Google Cloud demo deployment: layered on docker-compose.yml on one VM (see docs/deploy-gcp.md).
+#   docker compose -f docker-compose.yml -f compose.gcp.yml up -d --no-build
+# Images come from Artifact Registry; only Caddy is reachable from outside (80/443), with HTTPS
+# and a password in front of everything. Values come from .env (written by startup.sh).
+
+x-image: &no-ports
+  ports: !reset []
+
+services:
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    ports: ['80:80', '443:443']
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?SITE_ADDRESS is required}
+      APP_USER: ${APP_USER:-replicut}
+      APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:?APP_PASSWORD_HASH is required}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      web: { condition: service_healthy }
+      storage: { condition: service_started }
+
+  postgres:
+    <<: *no-ports
+
+  storage:
+    <<: *no-ports
+    command:
+      - -scheme=http
+      - -port=4443
+      - -external-url=${PUBLIC_URL}/storage
+      - -backend=filesystem
+      - -filesystem-root=/storage
+
+  migrate:
+    image: ${REGISTRY:?REGISTRY is required}/migrate:${TAG:?TAG is required}
+
+  api:
+    <<: *no-ports
+    image: ${REGISTRY}/api:${TAG}
+    environment:
+      # Browsers reach storage through Caddy: https://<site>/storage/...
+      STORAGE_PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL is required}/storage
+
+  dispatcher:
+    image: ${REGISTRY}/dispatcher:${TAG}
+
+  web:
+    <<: *no-ports
+    image: ${REGISTRY}/web:${TAG}
+    environment:
+      STORAGE_PUBLIC_URL: ${PUBLIC_URL}/storage
+
+  analyze:
+    <<: *no-ports
+    image: ${REGISTRY}/analyze:${TAG}
+
+  planner:
+    <<: *no-ports
+    image: ${REGISTRY}/planner:${TAG}
+
+  render:
+    <<: *no-ports
+    image: ${REGISTRY}/render:${TAG}
+
+volumes:
+  caddydata:
+  caddyconfig:

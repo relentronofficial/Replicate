@@ -29,8 +29,8 @@ PRD items that are not part of this flow (refinement, "Make it more like the ref
 - Billing: Razorpay / Stripe, plans, credits, top-ups, invoices
 - Workspaces with multiple members, roles, invitations, auth providers
 - Admin console
-- Terraform / any cloud infrastructure
-- Production deployment (staging, prod, CI deploy, CDN, Cloud Armor)
+- Terraform / any cloud infrastructure beyond the temporary demo VM (`docs/deploy-gcp.md`)
+- Production deployment (staging, prod, Cloud Run, CDN, Cloud Armor)
 
 Leave room in schemas and interfaces where the PRD says so, but write no code for these.
 

@@ -14,7 +14,9 @@ export interface FakeGcsOptions {
  * advisory. The real Cloud Storage adapter must sign them (PRD 9.2: 15 min upload, 10 min read).
  */
 export class FakeGcsStorage implements ObjectStorage {
-  constructor(private readonly opts: FakeGcsOptions) {}
+  constructor(private readonly opts: FakeGcsOptions) {
+    this.opts = { ...opts, publicUrl: opts.publicUrl.replace(/\/$/, '') };
+  }
 
   private objectUrl(base: string, ref: ObjectRef): string {
     return `${base}/storage/v1/b/${encodeURIComponent(ref.bucket)}/o/${encodeURIComponent(ref.key)}`;
@@ -53,13 +55,15 @@ export class FakeGcsStorage implements ObjectStorage {
     if (!res.ok || !location) {
       throw new Error(`start resumable upload: HTTP ${res.status}`);
     }
-    // The session URL must be reachable from the browser, not only from inside the stack.
+    // The session URL must be reachable from the browser, not only from inside the stack. The
+    // public base may carry a path prefix (e.g. https://host/storage behind a reverse proxy).
+    // fake-gcs-server may already prefix the path with its -external-url path; keep only the
+    // part from /upload/storage/v1/ on, so the prefix is never doubled.
     const session = new URL(location);
-    const pub = new URL(this.opts.publicUrl);
-    session.protocol = pub.protocol;
-    session.host = pub.host;
+    const at = session.pathname.indexOf('/upload/storage/v1/');
+    const path = at >= 0 ? session.pathname.slice(at) : session.pathname;
     return {
-      uploadUrl: session.toString(),
+      uploadUrl: `${this.opts.publicUrl}${path}${session.search}`,
       expiresAt: new Date(Date.now() + opts.ttlSec * 1000),
     };
   }
