@@ -53,3 +53,24 @@ jobs:
         run: |
           pnpm --filter @replicut/e2e --fail-if-no-match e2e
           echo "Verified ${E2E_BASE_URL}: upload, Create My Reel, download (1080x1920 H.264)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Diagnostics (on failure)
+        if: failure()
+        env:
+          E2E_BASE_URL: ${{ steps.site.outputs.url }}
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+        run: |
+          echo "== page state at failure"
+          cat tests/e2e/test-results/*/error-context.md 2>/dev/null | head -60 || true
+          echo "== latest generations (api through Caddy)"
+          curl -s -u "replicut:${APP_PASSWORD}" "${E2E_BASE_URL}/api/v1/workspaces/01936b2a-0000-7000-8000-000000000002/projects" | head -c 2000 || true
+          echo
+          echo "== VM: containers, job errors, recent logs"
+          gcloud compute ssh replicut-demo --zone=asia-south1-a --quiet --command '
+            cd /opt/replicut
+            c="sudo docker compose -f docker-compose.yml -f compose.gcp.yml"
+            $c ps --format "{{.Service}} {{.Status}}"
+            $c exec -T postgres psql -U replicut -c "select type, status, attempt, left(coalesce(last_error, step), 300) from jobs order by created_at desc limit 12"
+            $c logs --no-color --tail 40 dispatcher analyze api
+            sudo tail -20 /var/log/replicut-startup.log
+          ' || echo "(ssh failed: the org may require OS Login or block port 22)"
