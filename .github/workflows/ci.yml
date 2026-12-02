@@ -41,8 +41,8 @@ jobs:
 
       - name: Schema drift (JSON Schema, pydantic models, migrations)
         run: |
-          pnpm --filter @replicut/analyze gen:schemas
-          pnpm --filter @replicut/db db:generate
+          pnpm --filter @replicut/analyze --fail-if-no-match gen:schemas
+          pnpm --filter @replicut/db --fail-if-no-match db:generate
           git diff --exit-code -- packages/schemas/json workers/analyze/src/replicut_analyze/schemas packages/db/drizzle
           test -z "$(git status --porcelain -- packages/schemas/json workers/analyze/src/replicut_analyze/schemas packages/db/drizzle)"
 
@@ -95,7 +95,7 @@ jobs:
       - name: Install
         run: |
           pnpm install --frozen-lockfile
-          pnpm --filter @replicut/e2e exec playwright install --with-deps chromium
+          pnpm --filter @replicut/e2e --fail-if-no-match exec playwright install --with-deps chromium
 
       - name: Upload -> Reel -> download in a browser
         run: scripts/e2e.sh

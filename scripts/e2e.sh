@@ -11,4 +11,4 @@ build_flag=--build
 [[ "${KEEP_UP:-}" == 1 ]] || trap 'docker compose down -v >/dev/null 2>&1' EXIT
 
 docker compose up -d "$build_flag" --wait
-pnpm --filter @replicut/e2e e2e
+pnpm --filter @replicut/e2e --fail-if-no-match e2e

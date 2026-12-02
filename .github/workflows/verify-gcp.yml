@@ -44,12 +44,12 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
           pnpm install --frozen-lockfile
-          pnpm --filter @replicut/e2e exec playwright install --with-deps chromium
+          pnpm --filter @replicut/e2e --fail-if-no-match exec playwright install --with-deps chromium
 
       - name: Upload -> Reel -> download on the live demo
         env:
           E2E_BASE_URL: ${{ steps.site.outputs.url }}
           E2E_PASSWORD: ${{ secrets.APP_PASSWORD }}
         run: |
-          pnpm --filter @replicut/e2e e2e
+          pnpm --filter @replicut/e2e --fail-if-no-match e2e
           echo "Verified ${E2E_BASE_URL}: upload, Create My Reel, download (1080x1920 H.264)." >> "$GITHUB_STEP_SUMMARY"
