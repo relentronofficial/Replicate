@@ -3,7 +3,7 @@ name: Deploy (Google Cloud demo)
 # Temporary demo deployment: one Compute Engine VM running the Docker Compose stack behind Caddy
 # (HTTPS on <ip>.sslip.io, one shared password). Set up once with deploy/gcp/bootstrap.sh; see
 # docs/deploy-gcp.md. Runs from Actions -> Run workflow (once on the default branch) or on a push
-# whose commit message contains [deploy]. Creates billable resources.
+# whose commit message contains [deploy-gcp]. Creates billable resources.
 on:
   push:
   workflow_dispatch:
@@ -27,7 +27,7 @@ env:
 
 jobs:
   deploy:
-    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[deploy]') }}
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[deploy-gcp]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:

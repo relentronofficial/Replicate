@@ -41,7 +41,7 @@ browser ──HTTPS──> Caddy (password) ──> web (Next.js) ──/api─�
 ## Deploy
 
 Run **Deploy (Google Cloud demo)** from the Actions tab (available once the workflow is on the
-default branch), or push a commit whose message contains `[deploy]`. The workflow
+default branch), or push a commit whose message contains `[deploy-gcp]`. The workflow
 (`.github/workflows/deploy.yml`):
 
 1. builds the seven images and pushes them to Artifact Registry (`asia-south1-docker.pkg.dev/<project>/replicut`);
