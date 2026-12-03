@@ -50,4 +50,56 @@ describe('OpenRouterProvider', () => {
     });
     expect(res).toEqual({ content: '{"ok":true}', tokensIn: 120, tokensOut: 8, costUsd: 0.00042 });
   });
+
+  it('falls back to plain JSON mode when a provider rejects the schema, and says why', async () => {
+    const formats: unknown[] = [];
+    const ok = {
+      id: 'gen-2',
+      object: 'chat.completion',
+      created: 0,
+      model: 'google/gemini-pro',
+      choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: '{}' } }],
+    };
+    const rejecting = (failTimes: number) =>
+      (async (_url: string | URL | Request, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { response_format: unknown };
+        formats.push(body.response_format);
+        if (formats.length <= failTimes)
+          return new Response(
+            JSON.stringify({
+              error: {
+                code: 400,
+                message: 'Provider returned error',
+                metadata: { provider_name: 'Google', raw: 'Invalid JSON schema: enum too large' },
+              },
+            }),
+            { status: 400, headers: { 'content-type': 'application/json' } },
+          );
+        return new Response(JSON.stringify(ok), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }) as typeof fetch;
+    const request = {
+      model: 'google/gemini-pro',
+      messages: [{ role: 'user' as const, content: 'hi' }],
+      jsonSchema: { name: 'x', schema: { type: 'object' } },
+      temperature: 0.2,
+      timeoutMs: 1000,
+    };
+
+    const res = await new OpenRouterProvider({ apiKey: 'k', fetch: rejecting(1) }).complete(
+      request,
+    );
+    expect(res.content).toBe('{}');
+    expect(formats).toEqual([
+      expect.objectContaining({ type: 'json_schema' }),
+      { type: 'json_object' },
+    ]);
+
+    formats.length = 0;
+    await expect(
+      new OpenRouterProvider({ apiKey: 'k', fetch: rejecting(2) }).complete(request),
+    ).rejects.toThrow('Google: Invalid JSON schema: enum too large');
+  });
 });

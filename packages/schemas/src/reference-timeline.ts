@@ -89,7 +89,7 @@ export const EditEvent = z
     layer: EditLayer,
     technique: Technique,
     /** What happens on screen, enough for an editor to recreate it (≤240 chars). */
-    description: z.string().min(1).max(240),
+    description: z.string().min(1).max(400),
     /** On-screen text, if any. */
     text: z.string().max(60).nullable(),
     position: ScreenPosition.nullable(),
@@ -111,7 +111,7 @@ export type EditEvent = z.infer<typeof EditEvent>;
 export const ReferenceTimeline = z
   .object({
     /** One paragraph: the format, pacing and what makes this edit feel the way it does. */
-    summary: z.string().min(1).max(600),
+    summary: z.string().min(1).max(1500),
     events: z.array(EditEvent).max(250),
   })
   .meta({ id: 'ReferenceTimeline' });

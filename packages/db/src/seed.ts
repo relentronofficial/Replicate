@@ -13,6 +13,7 @@ export const DEFAULT_AI_MODELS = [
   // Watches the whole reference with audio (engine 1). Picked by the decomposition eval.
   { role: 'video', priority: 1, modelId: 'google/gemini-3.1-pro-preview' },
   { role: 'video', priority: 2, modelId: 'google/gemini-3.8-flash' },
+  { role: 'video', priority: 3, modelId: 'qwen/qwen3.8-max-prime' },
   // Draws stickers and illustrations without watermarks (engine 4).
   { role: 'image', priority: 1, modelId: 'google/gemini-3-pro-image' },
   { role: 'image', priority: 2, modelId: 'google/gemini-3.1-flash-image' },

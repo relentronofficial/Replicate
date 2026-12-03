@@ -43,6 +43,6 @@ jobs:
             key=$(echo "$path" | sed -E "s#gs://[^/]+/##; s#/#%2F#g")
             url="http://storage:4443/storage/v1/b/$bucket/o/$key?alt=media"
             dc exec -T planner node dist/eval-decompose.js "$url" \
-              google/gemini-3.1-pro-preview google/gemini-4-argon google/gemini-4-carbon \
-              google/gemini-4-neon google/gemini-3.8-flash qwen/qwen3.8-max-prime moonshotai/kimi-k3.1-pro
+              google/gemini-3.1-pro-preview google/gemini-4-argon \
+              google/gemini-3.8-flash qwen/qwen3.8-max-prime moonshotai/kimi-k3.1-pro
           '
