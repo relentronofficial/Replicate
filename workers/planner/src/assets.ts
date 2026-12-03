@@ -1,5 +1,4 @@
-import type {
-  PromptRegistry} from '@replicut/ai';
+import type { PromptRegistry } from '@replicut/ai';
 import {
   AiError,
   clipSeconds,
