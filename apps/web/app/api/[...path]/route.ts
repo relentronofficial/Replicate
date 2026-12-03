@@ -34,4 +34,4 @@ async function proxy(
   return new Response(res.body, { status: res.status, headers: out });
 }
 
-export { proxy as GET, proxy as POST };
+export { proxy as GET, proxy as POST, proxy as PATCH };

@@ -45,10 +45,26 @@ export interface ImageResponse {
   costUsd: number | null;
 }
 
+export interface MusicRequest {
+  model: string;
+  prompt: string;
+  timeoutMs: number;
+}
+
+export interface MusicResponse {
+  /** The audio as the model sent it (WAV, MP3 or raw PCM; the caller decodes it). */
+  audio: Buffer;
+  /** Format the provider named, when it did (e.g. "wav", "mp3", "pcm16"). */
+  format: string | null;
+  costUsd: number | null;
+}
+
 export interface ChatProvider {
   complete(request: ChatRequest): Promise<ChatResponse>;
   /** Image generation; providers without it cannot serve the `image` role. */
   image?(request: ImageRequest): Promise<ImageResponse>;
+  /** Music generation; providers without it cannot serve the `music` role. */
+  music?(request: MusicRequest): Promise<MusicResponse>;
 }
 
 export interface Clock {

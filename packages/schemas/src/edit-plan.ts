@@ -104,6 +104,8 @@ export const PlanMusic = z
     gainDb: z.number().max(0),
     duck: z.boolean(),
     beatAlign: z.boolean(),
+    /** Where in the track the Reel's music starts, in seconds (0 when absent). */
+    startSec: z.number().nonnegative().optional(),
   })
   .meta({ id: 'PlanMusic' });
 

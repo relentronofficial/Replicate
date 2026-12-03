@@ -4,6 +4,8 @@ import type {
   ChatResponse,
   ImageRequest,
   ImageResponse,
+  MusicRequest,
+  MusicResponse,
 } from '../types.js';
 
 /** A 1x1 green PNG: what fixture image models draw. */
@@ -49,5 +51,15 @@ export class FixtureProvider implements ChatProvider {
     this.imageRequests.push({ ...request });
     if (this.imageError) throw new Error(this.imageError);
     return { dataUrl: FIXTURE_PNG, tokensIn: 20, tokensOut: 1300, costUsd: 0.004 };
+  }
+
+  readonly musicRequests: MusicRequest[] = [];
+  /** Audio the fixture music model returns (set by tests); null makes music generation fail. */
+  musicAudio: Buffer | null = null;
+
+  async music(request: MusicRequest): Promise<MusicResponse> {
+    this.musicRequests.push({ ...request });
+    if (!this.musicAudio) throw new Error('fixture: no music');
+    return { audio: this.musicAudio, format: null, costUsd: 0.04 };
   }
 }

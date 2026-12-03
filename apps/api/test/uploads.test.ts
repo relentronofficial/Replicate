@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { LOCAL_WORKSPACE_ID, createDb, runMigrations, seed } from '@replicut/db';
-import type { AssetDto, CreateUploadResponse, Problem } from '@replicut/schemas';
+import type { AssetDto, CreateUploadResponse, MusicTrackDto, Problem } from '@replicut/schemas';
 import type { FastifyInstance } from 'fastify';
 import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -52,7 +52,11 @@ afterAll(async () => {
 
 const sha = (buf: Buffer) => createHash('sha256').update(buf).digest('hex');
 
-async function createUpload(kind: 'reference' | 'source', file: string, mime = 'video/mp4') {
+async function createUpload(
+  kind: 'reference' | 'source' | 'music',
+  file: string,
+  mime = 'video/mp4',
+) {
   const bytes = readFileSync(file).length;
   const res = await app.inject({
     method: 'POST',
@@ -205,7 +209,7 @@ describe('upload request validation', () => {
   it.each([
     ['without attestation', { ...valid, attestation: undefined }],
     ['with attestation false', { ...valid, attestation: false }],
-    ['with an unknown kind', { ...valid, kind: 'music' }],
+    ['with an unknown kind', { ...valid, kind: 'sticker' }],
     ['with zero bytes', { ...valid, bytes: 0 }],
   ])('rejects a request %s with 422', async (_name, payload) => {
     const res = await post(payload);
@@ -238,6 +242,65 @@ describe('upload request validation', () => {
     const res = await app.inject({
       method: 'GET',
       url: `${base}/assets/0193aaaa-0000-7000-8000-000000000999`,
+    });
+    expect(res.statusCode).toBe(404);
+  });
+});
+
+describe('music library (engine 7)', () => {
+  it('takes an audio upload into the library and lists it with a preview URL', async () => {
+    const { assetId, uploadUrl } = await createUpload('music', media.audioOnly, 'audio/mp4');
+    await putBytes(uploadUrl, media.audioOnly);
+    const done = await complete(assetId);
+    expect(done.statusCode).toBe(200);
+    expect(done.json<AssetDto>()).toMatchObject({ kind: 'music', status: 'ready', phash: null });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: `${base}/music-tracks`,
+      payload: { assetId, title: ' My beat ', artist: 'Me' },
+    });
+    expect(res.statusCode).toBe(201);
+    const track = res.json<MusicTrackDto>();
+    expect(track).toMatchObject({ title: 'My beat', artist: 'Me', source: 'upload' });
+    expect(track.licence).toMatch(/rights/);
+    expect(track.durationSec).toBeCloseTo(2, 0);
+
+    const list = (await app.inject({ method: 'GET', url: `${base}/music-tracks` })).json<
+      MusicTrackDto[]
+    >();
+    expect(list.map((t) => t.id)).toContain(track.id);
+    const preview = await fetch(String(list.find((t) => t.id === track.id)?.previewUrl));
+    expect(sha(Buffer.from(await preview.arrayBuffer()))).toBe(sha(readFileSync(media.audioOnly)));
+  });
+
+  it('accepts audio only for music, and checks the music file with ffprobe', async () => {
+    const source = await app.inject({
+      method: 'POST',
+      url: `${base}/uploads`,
+      payload: {
+        kind: 'source',
+        filename: 'a.m4a',
+        bytes: 10,
+        mime: 'audio/mp4',
+        attestation: true,
+      },
+    });
+    expect(source.statusCode).toBe(415);
+
+    const { assetId, uploadUrl } = await createUpload('music', media.truncated, 'video/mp4');
+    await putBytes(uploadUrl, media.truncated);
+    const res = await complete(assetId);
+    expect(res.statusCode).toBe(422);
+    expect(res.json<Problem>().code).toBe('CORRUPT_FILE');
+  });
+
+  it('refuses to add an asset that is not a ready music upload', async () => {
+    const { assetId } = await uploadAndComplete('source', media.source);
+    const res = await app.inject({
+      method: 'POST',
+      url: `${base}/music-tracks`,
+      payload: { assetId, title: 'x' },
     });
     expect(res.statusCode).toBe(404);
   });

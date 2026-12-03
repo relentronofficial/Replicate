@@ -39,6 +39,7 @@ export const generation = (over: Partial<GenerationDto> = {}): GenerationDto => 
   createdAt: '2026-12-01T00:00:00.000Z',
   startedAt: null,
   completedAt: null,
+  music: { choice: { mode: 'match' }, track: null, reference: null },
   ...over,
 });
 
@@ -47,6 +48,9 @@ export function fakeApi(over: Partial<Api> = {}): Api {
     createUpload: vi.fn(),
     completeUpload: vi.fn(),
     createProject: vi.fn(),
+    updateProject: vi.fn(),
+    listMusic: vi.fn(async () => []),
+    addMusic: vi.fn(),
     createGeneration: vi.fn(async () =>
       generation({ id: '0193aaaa-0000-7000-8000-000000000099', status: 'queued' }),
     ),

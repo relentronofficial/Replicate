@@ -151,6 +151,26 @@ describe('projects', () => {
   });
 });
 
+describe('project music (engine 7)', () => {
+  it('defaults to matching the reference, and changes to Instagram or none', async () => {
+    const project = await createProject();
+    expect(project.music).toEqual({ mode: 'match' });
+    const patch = (music: object) =>
+      app.inject({ method: 'PATCH', url: `${base}/projects/${project.id}`, payload: { music } });
+
+    const insta = await patch({ mode: 'instagram' });
+    expect(insta.statusCode).toBe(200);
+    expect(insta.json<ProjectDto>().music).toEqual({ mode: 'instagram' });
+    const gen = await createGeneration(project.id);
+    expect(gen.music).toEqual({ choice: { mode: 'instagram' }, track: null, reference: null });
+
+    // A track that is not in the library is refused.
+    const missing = await patch({ mode: 'track', trackId: '0193aaaa-0000-7000-8000-00000000dead' });
+    expect(missing.statusCode).toBe(422);
+    expect((await patch({ mode: 'loud' })).statusCode).toBe(422);
+  });
+});
+
 describe('generations', () => {
   it('queues version 1 and reports progress through GET', async () => {
     const project = await createProject();

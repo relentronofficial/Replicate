@@ -3,6 +3,8 @@ import type {
   CreateUploadResponse,
   DownloadResponse,
   GenerationDto,
+  MusicChoice,
+  MusicTrackDto,
   Problem,
   ProjectDto,
   ProjectSummary,
@@ -41,12 +43,26 @@ export const api = {
       attestation: true,
     }),
   completeUpload: (assetId: string) => post<AssetDto>(`/assets/${assetId}/complete`),
-  createProject: (referenceAssetId: string, sourceAssetId: string, instagramHandle?: string) =>
+  createProject: (
+    referenceAssetId: string,
+    sourceAssetId: string,
+    instagramHandle?: string,
+    music?: MusicChoice,
+  ) =>
     post<ProjectDto>('/projects', {
       referenceAssetId,
       sourceAssetId,
       ...(instagramHandle ? { instagramHandle } : {}),
+      ...(music ? { music } : {}),
     }),
+  updateProject: (projectId: string, music: MusicChoice) =>
+    call<ProjectDto>(`/projects/${projectId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ music }),
+    }),
+  listMusic: () => call<MusicTrackDto[]>('/music-tracks'),
+  addMusic: (assetId: string, title: string, artist?: string) =>
+    post<MusicTrackDto>('/music-tracks', { assetId, title, ...(artist ? { artist } : {}) }),
   createGeneration: (projectId: string) =>
     post<GenerationDto>(`/projects/${projectId}/generations`),
   getGeneration: (id: string) => call<GenerationDto>(`/generations/${id}`),

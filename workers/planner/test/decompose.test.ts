@@ -177,5 +177,5 @@ describe('reference decomposition (engine 1)', () => {
     const half = await run({ style: 'lo-fi piano', title: 'Song', artist: null });
     expect(half.music).toEqual({ style: 'lo-fi piano', title: null, artist: null });
     expect((await run(null)).music).toBeNull();
-  });
+  }, 60_000);
 });

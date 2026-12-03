@@ -349,6 +349,10 @@
         },
         "beatAlign": {
           "type": "boolean"
+        },
+        "startSec": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "required": [

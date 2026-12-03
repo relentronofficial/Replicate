@@ -17,6 +17,9 @@ export const DEFAULT_AI_MODELS = [
   // Draws stickers and illustrations without watermarks (engine 4).
   { role: 'image', priority: 1, modelId: 'google/gemini-3-pro-image' },
   { role: 'image', priority: 2, modelId: 'google/gemini-3.1-flash-image' },
+  // Composes background music in the reference's style (engine 7): 30 s clips, then full songs.
+  { role: 'music', priority: 1, modelId: 'google/lyria-3-clip-preview' },
+  { role: 'music', priority: 2, modelId: 'google/lyria-3-pro-preview' },
   { role: 'vision', priority: 1, modelId: 'google/gemini-3.8-flash' },
   { role: 'vision', priority: 2, modelId: 'anthropic/claude-haiku-5.5' },
   { role: 'reasoning', priority: 1, modelId: 'anthropic/claude-sonnet-5.5' },
@@ -31,7 +34,7 @@ export const DEFAULT_AI_MODELS = [
  * Inserts the local user, workspace and model router rows. Idempotent: existing rows are left as
  * they are, so edits made in the DB survive a re-seed.
  *
- * Music tracks are not seeded: the licensed library is still an open question (PRD 16.2).
+ * Music tracks are not seeded: the library holds the creator's uploads and generated tracks.
  */
 export async function seed(db: Database): Promise<void> {
   await db.transaction(async (tx) => {

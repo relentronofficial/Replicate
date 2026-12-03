@@ -4,6 +4,7 @@ import {
   assets,
   generations,
   jobs,
+  musicTracks,
   projects,
   references,
   styleDnas,
@@ -13,7 +14,10 @@ import type { Pipeline } from '@replicut/queue';
 import {
   CreateGenerationRequest,
   CreateProjectRequest,
+  MusicChoice,
   ReferenceTimeline,
+  StyleDNA,
+  UpdateProjectRequest,
   techniqueCounts,
   techniqueCoverage,
   EditPlan,
@@ -105,6 +109,54 @@ export function registerGenerationRoutes(app: FastifyInstance, deps: GenerationD
     };
   }
 
+  /** A library track of the workspace, for a `track` music choice. */
+  async function requireTrack(wid: string, choice: MusicChoice): Promise<void> {
+    if (choice.mode !== 'track') return;
+    const [row] = await db
+      .select({ id: musicTracks.id })
+      .from(musicTracks)
+      .where(and(eq(musicTracks.workspaceId, wid), eq(musicTracks.id, choice.trackId)));
+    if (!row) throw new ProblemError(422, 'VALIDATION_FAILED', 'No music track with that id.');
+  }
+
+  /** The project's music choice, the track its plan uses and what the reference's music is. */
+  async function musicInfo(projectId: string, editPlan: unknown): Promise<GenerationDto['music']> {
+    const [found] = await db
+      .select({ music: projects.music, data: styleDnas.data, timeline: styleDnas.timeline })
+      .from(projects)
+      .innerJoin(references, eq(references.id, projects.referenceId))
+      .leftJoin(styleDnas, eq(styleDnas.id, references.styleDnaId))
+      .where(eq(projects.id, projectId));
+    const choice = MusicChoice.safeParse(found?.music);
+    const plan = EditPlan.safeParse(editPlan);
+    const trackId = plan.success ? plan.data.music?.trackId : undefined;
+    const [track] =
+      trackId && z.uuid().safeParse(trackId).success
+        ? await db.select().from(musicTracks).where(eq(musicTracks.id, trackId))
+        : [];
+    const style = StyleDNA.safeParse(found?.data);
+    const measured = style.success && style.data.music !== 'unknown' ? style.data.music : null;
+    const t = ReferenceTimeline.safeParse(found?.timeline);
+    const heard = t.success ? (t.data.music ?? null) : null;
+    return {
+      choice: choice.success ? choice.data : { mode: 'match' },
+      track: track
+        ? { id: track.id, title: track.title, artist: track.artist, source: track.source }
+        : null,
+      reference:
+        measured || heard
+          ? {
+              bpm: measured?.bpm ?? null,
+              key: measured?.key ?? null,
+              style: heard?.style ?? null,
+              match: measured?.match ?? null,
+              guess:
+                heard?.title && heard.artist ? { title: heard.title, artist: heard.artist } : null,
+            }
+          : null,
+    };
+  }
+
   /** The reference's decomposed timeline, trimmed for the page. */
   async function breakdown(
     projectId: string,
@@ -153,6 +205,7 @@ export function registerGenerationRoutes(app: FastifyInstance, deps: GenerationD
       startedAt: row.startedAt?.toISOString() ?? null,
       completedAt: row.completedAt?.toISOString() ?? null,
       referenceBreakdown: await breakdown(row.projectId, row.editPlan),
+      music: await musicInfo(row.projectId, row.editPlan),
     };
   }
 
@@ -195,6 +248,7 @@ export function registerGenerationRoutes(app: FastifyInstance, deps: GenerationD
     const body = parse(CreateProjectRequest, req.body);
     const reference = await requireReadyAsset(wid, body.referenceAssetId, 'reference');
     const source = await requireReadyAsset(wid, body.sourceAssetId, 'source');
+    await requireTrack(wid, body.music);
 
     const project = await db.transaction(async (tx) => {
       const [ref] = await tx
@@ -208,6 +262,7 @@ export function registerGenerationRoutes(app: FastifyInstance, deps: GenerationD
           workspaceId: wid,
           title: body.title ?? null,
           instagramHandle: body.instagramHandle ?? null,
+          music: body.music,
           referenceId: ref.id,
           sourceAssetId: source.id,
           createdBy: LOCAL_USER_ID,
@@ -222,9 +277,34 @@ export function registerGenerationRoutes(app: FastifyInstance, deps: GenerationD
       referenceId: project.referenceId,
       referenceAssetId: reference.id,
       sourceAssetId: source.id,
+      music: body.music,
       createdAt: project.createdAt.toISOString(),
     };
     return reply.code(201).send(dto);
+  });
+
+  /** Change the project's music before generating again. */
+  app.patch('/v1/workspaces/:wid/projects/:pid', async (req) => {
+    const { wid, pid } = params(z.object({ wid: z.uuid(), pid: z.uuid() }), req.params);
+    const body = parse(UpdateProjectRequest, req.body);
+    await requireTrack(wid, body.music);
+    const [row] = await db
+      .update(projects)
+      .set({ music: body.music })
+      .where(and(eq(projects.workspaceId, wid), eq(projects.id, pid)))
+      .returning();
+    if (!row) throw new ProblemError(404, 'NOT_FOUND', 'Project not found.');
+    const [ref] = await db.select().from(references).where(eq(references.id, row.referenceId));
+    const dto: ProjectDto = {
+      id: row.id,
+      title: row.title,
+      referenceId: row.referenceId,
+      referenceAssetId: ref?.assetId ?? row.referenceId,
+      sourceAssetId: row.sourceAssetId,
+      music: body.music,
+      createdAt: row.createdAt.toISOString(),
+    };
+    return dto;
   });
 
   /** PRD 9.2: projects, newest first, each with its latest generation. */

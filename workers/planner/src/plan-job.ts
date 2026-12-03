@@ -44,6 +44,7 @@ import {
 } from './director.js';
 import { PlanImpossible, heuristicPlan } from './heuristic.js';
 import { decorate, ruleTitles, titleCountFor } from './motion.js';
+import { chooseMusic, type GeneratedMusic } from './music.js';
 
 type Report = (step: string, pct: number) => Promise<void>;
 
@@ -90,6 +91,8 @@ const IMAGE_BUDGET_USD = Number(process.env['AI_IMAGE_BUDGET_USD'] ?? '0.6');
 /** Image-to-video: clips per Reel and spend cap per Reel (engine 4, motion). */
 const VIDEO_MAX_CLIPS = Number(process.env['VIDEO_MAX_CLIPS'] ?? '3');
 const VIDEO_BUDGET_USD = Number(process.env['VIDEO_BUDGET_USD'] ?? '1.5');
+/** Music composing spend cap per Reel (engine 7): a 30 s clip is about USD 0.04. */
+const MUSIC_BUDGET_USD = Number(process.env['MUSIC_BUDGET_USD'] ?? '0.2');
 
 async function dataUrl(url: string): Promise<string> {
   const res = await fetch(url);
@@ -290,6 +293,24 @@ export async function runPlan(
       ...(editPlan.broll ? { broll: mark(editPlan.broll) } : {}),
     };
   }
+  // Engine 7: the music the project asked for.
+  let generatedMusic: GeneratedMusic | null = null;
+  const musicCalls: AiCallLog[] = [];
+  if (input.music.mode !== 'none' && input.music.mode !== 'instagram') {
+    await report('choosing_music', 92);
+    const musicAi = provider
+      ? new AiService({
+          provider,
+          router: new ModelRouter(input.models),
+          prompts,
+          budgetUsd: MUSIC_BUDGET_USD,
+        })
+      : null;
+    const chosen = await chooseMusic(input, editPlan, style, referenceTimeline, musicAi);
+    if (chosen.music) editPlan = { ...editPlan, music: chosen.music };
+    generatedMusic = chosen.generated;
+    musicCalls.push(...(musicAi?.calls ?? []));
+  }
   await report('writing_plan', 100);
   return {
     editPlan,
@@ -309,7 +330,8 @@ export async function runPlan(
         pngBase64,
         mp4Base64: clips.get(id)?.toString('base64') ?? null,
       })),
-    aiCalls: [...decomposeCalls, ...(ai?.calls ?? []), ...imageCalls],
+    generatedMusic,
+    aiCalls: [...decomposeCalls, ...(ai?.calls ?? []), ...imageCalls, ...musicCalls],
   };
 }
 

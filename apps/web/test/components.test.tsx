@@ -3,6 +3,7 @@ import axe from 'axe-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Dashboard } from '../components/Dashboard';
 import { DropZone } from '../components/DropZone';
+import { MusicPicker } from '../components/MusicPicker';
 import { Processing } from '../components/Processing';
 import { FakeStream, GID, fakeApi, generation } from './helpers';
 import { cleanup } from '@testing-library/react';
@@ -242,6 +243,128 @@ describe('Processing screen', () => {
     expect(screen.getByText('✓ Typewriter title × 3')).toBeTruthy();
     expect(screen.getByText('Screen recording × 2 (needs your footage)')).toBeTruthy();
     expect(screen.getByText('Glitch × 1 (not recreated yet)')).toBeTruthy();
+  });
+});
+
+describe('music (engine 7)', () => {
+  const TRACK = '0193aaaa-0000-7000-8000-0000000000aa';
+  const track = {
+    id: TRACK,
+    title: 'My beat',
+    artist: null,
+    source: 'upload' as const,
+    licence: 'x',
+    durationSec: 60,
+    bpm: null,
+    createdAt: '2026-12-01T00:00:00.000Z',
+  };
+
+  it('uploads a track only after the rights are confirmed, then selects it', async () => {
+    const api = fakeApi({
+      createUpload: vi.fn(async () => ({
+        assetId: 'a1',
+        uploadUrl: 'http://up',
+        expiresAt: '2026-12-01T00:10:00.000Z',
+      })),
+      completeUpload: vi.fn(),
+      addMusic: vi.fn(async () => track),
+    });
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <MusicPicker value={{ mode: 'match' }} onChange={onChange} api={api} upload={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole('radio', { name: /My music/ }));
+    expect(onChange).toHaveBeenLastCalledWith({ mode: 'track', trackId: '' });
+    rerender(
+      <MusicPicker
+        value={{ mode: 'track', trackId: '' }}
+        onChange={onChange}
+        api={api}
+        upload={vi.fn()}
+      />,
+    );
+    await pick(screen.getByLabelText('Music file'), file('my-beat.mp3', 'audio/mpeg'));
+    const add = screen.getByRole('button', { name: 'Add to my music' });
+    expect((add as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox'));
+    await act(async () => {
+      fireEvent.click(add);
+    });
+    expect(api.createUpload).toHaveBeenCalledWith('music', expect.any(File));
+    expect(api.addMusic).toHaveBeenCalledWith('a1', 'my-beat', undefined);
+    expect(onChange).toHaveBeenLastCalledWith({ mode: 'track', trackId: TRACK });
+  });
+
+  it('tells the creator how to add the reference song in Instagram, and remakes with new music', async () => {
+    const navigate = vi.fn();
+    const api = fakeApi({
+      getGeneration: vi.fn(async () =>
+        generation({
+          status: 'completed',
+          music: {
+            choice: { mode: 'instagram' },
+            track: null,
+            reference: {
+              bpm: 120.4,
+              key: 'A minor',
+              style: 'upbeat kuthu',
+              match: { title: 'Song A', artist: 'Artist B', offsetSec: 65 },
+              guess: null,
+            },
+          },
+        }),
+      ),
+      listMusic: vi.fn(async () => [track]),
+      updateProject: vi.fn(),
+    });
+    render(
+      <Processing
+        generationId={GID}
+        api={api}
+        openStream={() => new FakeStream()}
+        navigate={navigate}
+      />,
+    );
+    await screen.findByRole('heading', { name: 'Music' });
+    expect(screen.getByText(/120 BPM · A minor · upbeat kuthu/)).toBeTruthy();
+    expect(screen.getByText('Song A Artist B')).toBeTruthy();
+    expect(screen.getAllByText(/1:05/).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('radio', { name: /No music/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Make it again with this music' }));
+    });
+    expect(api.updateProject).toHaveBeenCalledWith(expect.any(String), { mode: 'none' });
+    expect(navigate).toHaveBeenCalledWith('/generations/0193aaaa-0000-7000-8000-000000000099');
+  });
+
+  it('marks a song named only by the video model as unverified', async () => {
+    const api = fakeApi({
+      getGeneration: vi.fn(async () =>
+        generation({
+          status: 'completed',
+          music: {
+            choice: { mode: 'match' },
+            track: {
+              id: TRACK,
+              title: 'Original track, 120 BPM',
+              artist: null,
+              source: 'generated',
+            },
+            reference: {
+              bpm: 120,
+              key: null,
+              style: null,
+              match: null,
+              guess: { title: 'X', artist: 'Y' },
+            },
+          },
+        }),
+      ),
+    });
+    render(<Processing generationId={GID} api={api} openStream={() => new FakeStream()} />);
+    expect(await screen.findByText(/not verified/)).toBeTruthy();
+    expect(screen.getByText(/composed for you/)).toBeTruthy();
   });
 });
 

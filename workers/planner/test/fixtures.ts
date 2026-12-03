@@ -56,5 +56,6 @@ export const planInput = (over: Partial<PlanInput> = {}): PlanInput => ({
   referenceTimeline: null,
   instagramHandle: null,
   subjectMatte: false,
+  music: { mode: 'none', track: null, library: [] },
   ...over,
 });

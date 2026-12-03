@@ -103,3 +103,61 @@ describe('OpenRouterProvider', () => {
     ).rejects.toThrow('Google: Invalid JSON schema: enum too large');
   });
 });
+
+describe('music (streamed audio)', () => {
+  it('joins the audio deltas across chunk boundaries and reads the cost', async () => {
+    const b64 = Buffer.from('RIFFxxxxWAVEdata').toString('base64');
+    const events = [
+      { choices: [{ delta: { audio: { data: b64.slice(0, 8), format: 'wav' } } }] },
+      { choices: [{ delta: { audio: { data: b64.slice(8) } } }] },
+      { choices: [{ delta: {} }], usage: { cost: 0.04 } },
+    ];
+    const sse = events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('') + 'data: [DONE]\n\n';
+    const seen: { url: string; body: Record<string, unknown> }[] = [];
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      seen.push({
+        url: String(input),
+        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+      });
+      // Split the stream mid-line to check the reader buffers partial lines.
+      const bytes = new TextEncoder().encode(sse);
+      const stream = new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(bytes.slice(0, 37));
+          c.enqueue(bytes.slice(37));
+          c.close();
+        },
+      });
+      return new Response(stream, { headers: { 'content-type': 'text/event-stream' } });
+    }) as typeof fetch;
+    const provider = new OpenRouterProvider({ apiKey: 'k', fetch: fetchImpl });
+    const out = await provider.music({
+      model: 'google/lyria-3-clip-preview',
+      prompt: 'p',
+      timeoutMs: 5000,
+    });
+    expect(out.audio.toString()).toBe('RIFFxxxxWAVEdata');
+    expect(out).toMatchObject({ format: 'wav', costUsd: 0.04 });
+    expect(seen[0]).toMatchObject({
+      url: 'https://openrouter.ai/api/v1/chat/completions',
+      body: { model: 'google/lyria-3-clip-preview', modalities: ['text', 'audio'], stream: true },
+    });
+  });
+
+  it('fails on an error event or an empty stream', async () => {
+    const reply = (text: string) =>
+      (async () =>
+        new Response(text, {
+          headers: { 'content-type': 'text/event-stream' },
+        })) as unknown as typeof fetch;
+    const p1 = new OpenRouterProvider({
+      apiKey: 'k',
+      fetch: reply('data: {"error":{"message":"busy"}}\n\n'),
+    });
+    await expect(p1.music({ model: 'm', prompt: 'p', timeoutMs: 5000 })).rejects.toThrow('busy');
+    const p2 = new OpenRouterProvider({ apiKey: 'k', fetch: reply('data: [DONE]\n\n') });
+    await expect(p2.music({ model: 'm', prompt: 'p', timeoutMs: 5000 })).rejects.toThrow(
+      'no audio',
+    );
+  });
+});

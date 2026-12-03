@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { registerProblemHandlers } from './problem.js';
 import { registerGenerationRoutes, type GenerationDeps } from './routes/generations.js';
+import { registerMusicRoutes } from './routes/music.js';
 import { registerUploadRoutes, type UploadDeps } from './routes/uploads.js';
 
 export interface AppDeps {
@@ -30,7 +31,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
   });
 
-  if (deps.uploads) registerUploadRoutes(app, deps.uploads);
+  if (deps.uploads) {
+    registerUploadRoutes(app, deps.uploads);
+    registerMusicRoutes(app, { db: deps.uploads.db, storage: deps.uploads.storage });
+  }
   if (deps.generations) registerGenerationRoutes(app, deps.generations);
 
   return app;

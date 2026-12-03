@@ -4,6 +4,7 @@ import {
   assets,
   contentDnas,
   generations,
+  musicTracks,
   projects,
   references,
   styleDnas,
@@ -16,6 +17,7 @@ import { JobError } from '@replicut/queue';
 import {
   AnalyzeRefResult,
   AnalyzeSrcResult,
+  MusicChoice,
   PlanResult,
   RenderResult,
   StyleDNA,
@@ -25,9 +27,11 @@ import {
   type AnalyzeSrcInput,
   type JobType,
   type PlanInput,
+  type PlanTrack,
   type RenderInput,
 } from '@replicut/schemas';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
+import { uuidv7 } from 'uuidv7';
 import { fromGsUri, toGsUri, type ObjectStorage } from '../storage/object-storage.js';
 
 export interface StageDeps {
@@ -303,6 +307,70 @@ async function styleAndContent(db: DbOrTx, ctx: JobContext) {
   return { style, content };
 }
 
+type TrackRow = typeof musicTracks.$inferSelect;
+const songKey = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/**
+ * The music the planner works with (engine 7). In `match` mode, a library track that is the
+ * reference's own song (named by fingerprint, or by the video model) is used as the chosen track,
+ * from the point in the song where the reference's music starts: the creator uploaded it, so
+ * they hold the rights. Otherwise the planner composes, then falls back to the library.
+ */
+export async function planMusicInput(
+  db: DbOrTx,
+  workspaceId: string,
+  choiceValue: unknown,
+  style: StyleDNA,
+  timeline: { music?: { title: string | null; artist: string | null } | null } | null,
+): Promise<PlanInput['music']> {
+  const parsed = MusicChoice.safeParse(choiceValue);
+  const choice: MusicChoice = parsed.success ? parsed.data : { mode: 'match' };
+  if (choice.mode === 'instagram' || choice.mode === 'none') {
+    return { mode: choice.mode, track: null, library: [] };
+  }
+  const tracks = await db
+    .select()
+    .from(musicTracks)
+    .where(eq(musicTracks.workspaceId, workspaceId))
+    .orderBy(desc(musicTracks.createdAt))
+    .limit(50);
+  const match = style.music !== 'unknown' ? style.music.match : undefined;
+  const song = match ?? (timeline?.music?.title ? timeline.music : null);
+  const isSong = (t: TrackRow) =>
+    Boolean(song?.title) &&
+    songKey(t.title) === songKey(song?.title) &&
+    (!t.artist || !song?.artist || songKey(t.artist) === songKey(song.artist));
+  const toPlan = (t: TrackRow): PlanTrack => ({
+    id: t.id,
+    title: t.title,
+    durationSec: t.durationSec,
+    bpm: t.bpm,
+    offsetSec: isSong(t) ? (match?.offsetSec ?? null) : null,
+  });
+  if (choice.mode === 'track') {
+    const picked = tracks.find((t) => t.id === choice.trackId);
+    if (picked) return { mode: 'track', track: toPlan(picked), library: [] };
+  }
+  const same = tracks.find((t) => t.source === 'upload' && isSong(t));
+  if (same) return { mode: 'track', track: toPlan(same), library: [] };
+  return { mode: 'match', track: null, library: tracks.map(toPlan) };
+}
+
+/** Internal URL of the plan's music track, when it is in this workspace's library. */
+async function musicUrl(
+  db: DbOrTx,
+  deps: StageDeps,
+  workspaceId: string,
+  trackId: string | undefined,
+): Promise<string | null> {
+  if (!trackId || !/^[0-9a-f-]{36}$/.test(trackId)) return null;
+  const [track] = await db
+    .select()
+    .from(musicTracks)
+    .where(and(eq(musicTracks.workspaceId, workspaceId), eq(musicTracks.id, trackId)));
+  return track ? deps.storage.internalReadUrl(fromGsUri(track.gcsPath)) : null;
+}
+
 /** plan: vision labels, story beats and the EditPlan (planner worker). */
 export function planStage(deps: StageDeps): StageHooks {
   const { db } = deps;
@@ -329,6 +397,13 @@ export function planStage(deps: StageDeps): StageHooks {
         referenceTimeline: style.timeline ?? null,
         instagramHandle: ctx.project.instagramHandle ?? null,
         subjectMatte: content.mattePath !== null,
+        music: await planMusicInput(
+          db,
+          ctx.project.workspaceId,
+          ctx.project.music,
+          style.data,
+          style.timeline ?? null,
+        ),
       };
       return { input };
     },
@@ -353,10 +428,32 @@ export function planStage(deps: StageDeps): StageHooks {
           );
         }
       }
-      await tx
-        .update(generations)
-        .set({ editPlan: result.editPlan })
-        .where(eq(generations.id, job.generationId));
+      // A track composed for this Reel joins the workspace's music library.
+      let editPlan = result.editPlan;
+      if (result.generatedMusic && editPlan.music?.trackId === 'generated') {
+        const gm = result.generatedMusic;
+        const id = uuidv7();
+        const ref = {
+          bucket: deps.assetsBucket,
+          key: `music/${ctx.project.workspaceId}/${id}.m4a`,
+        };
+        await deps.storage.put(ref, Buffer.from(gm.audioBase64, 'base64'), 'audio/mp4');
+        await tx.insert(musicTracks).values({
+          id,
+          workspaceId: ctx.project.workspaceId,
+          source: 'generated',
+          title: gm.title,
+          licence: `Original track composed for this workspace with ${gm.modelId}.`,
+          bpm: style.data.music !== 'unknown' ? style.data.music.bpm : null,
+          durationSec: gm.durationSec,
+          gcsPath: toGsUri(ref),
+        });
+        editPlan = { ...editPlan, music: { ...editPlan.music, trackId: id } };
+      } else if (editPlan.music?.trackId === 'generated') {
+        // The planner meant a composed track that did not arrive: render without music.
+        editPlan = { ...editPlan, music: undefined };
+      }
+      await tx.update(generations).set({ editPlan }).where(eq(generations.id, job.generationId));
       if (!style.timeline && result.referenceTimeline) {
         await tx
           .update(styleDnas)
@@ -410,7 +507,7 @@ export function renderStage(deps: StageDeps): StageHooks {
         editPlan: plan,
         faceTrack: content.data.faceTrack ?? [],
         lutUrl: lut ? deps.storage.internalReadUrl(fromGsUri(lut)) : null,
-        musicUrl: null,
+        musicUrl: await musicUrl(db, deps, ctx.project.workspaceId, plan.music?.trackId),
         assetUrls: Object.fromEntries(
           [
             ...(plan.overlays ?? []).flatMap((o) => (o.type === 'sticker' ? [o.assetId] : [])),

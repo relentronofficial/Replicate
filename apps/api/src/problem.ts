@@ -11,6 +11,8 @@ const TITLES: Record<ProblemCode, string> = {
   SOURCE_TOO_LONG: 'Source video too long',
   REFERENCE_TOO_LONG: 'Reference video too long',
   NO_VIDEO_STREAM: 'No video stream',
+  NO_AUDIO_STREAM: 'No audio stream',
+  MUSIC_TOO_LONG: 'Music track too long',
   CORRUPT_FILE: 'Corrupt or unreadable file',
   INVALID_STATE: 'Invalid state',
   INTERNAL_ERROR: 'Internal error',

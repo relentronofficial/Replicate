@@ -6,7 +6,13 @@
  * their roadmap tasks land. Every business table carries `workspace_id` so multi-tenancy can be
  * switched on without reshaping data.
  */
-import type { ContentDNA, EditPlan, ReferenceTimeline, StyleDNA } from '@replicut/schemas';
+import type {
+  ContentDNA,
+  EditPlan,
+  MusicChoice,
+  ReferenceTimeline,
+  StyleDNA,
+} from '@replicut/schemas';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -84,7 +90,15 @@ export const jobType = pgEnum('job_type', [
   'score',
 ]);
 export const jobStatus = pgEnum('job_status', ['queued', 'running', 'succeeded', 'failed']);
-export const aiRole = pgEnum('ai_role', ['vision', 'reasoning', 'fast', 'judge', 'video', 'image']);
+export const aiRole = pgEnum('ai_role', [
+  'vision',
+  'reasoning',
+  'fast',
+  'judge',
+  'video',
+  'image',
+  'music',
+]);
 export const musicEnergy = pgEnum('music_energy', ['low', 'medium', 'high']);
 
 export const users = pgTable(
@@ -203,6 +217,8 @@ export const projects = pgTable(
       .references(() => users.id),
     /** Instagram handle for the follow card, without the @; null shows no follow card. */
     instagramHandle: text(),
+    /** Background music choice (engine 7); see MusicChoice. */
+    music: jsonb().$type<MusicChoice>().notNull().default({ mode: 'match' }),
     createdAt: createdAt(),
   },
   (t) => [index().on(t.workspaceId, t.createdAt.desc())],
@@ -308,8 +324,13 @@ export const aiCalls = pgTable(
   (t) => [index().on(t.generationId)],
 );
 
+/** `upload`: the creator's own file (rights confirmed at upload); `generated`: composed for them. */
+export const musicSource = pgEnum('music_source', ['upload', 'generated']);
+
 export const musicTracks = pgTable('music_tracks', {
   id: id(),
+  workspaceId: workspaceId(),
+  source: musicSource().notNull(),
   title: text().notNull(),
   artist: text(),
   licence: text().notNull(),
@@ -318,4 +339,5 @@ export const musicTracks = pgTable('music_tracks', {
   mood: text(),
   durationSec: real(),
   gcsPath: text().notNull(),
+  createdAt: createdAt(),
 });

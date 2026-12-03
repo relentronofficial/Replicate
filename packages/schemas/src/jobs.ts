@@ -51,7 +51,7 @@ export type AnalyzeSrcResult = z.infer<typeof AnalyzeSrcResult>;
 
 /** `video`: models that watch a whole video with its audio (reference decomposition). */
 /** `image`: models that draw stickers, illustrations and backgrounds (engine 4). */
-export const AiRole = z.enum(['vision', 'reasoning', 'fast', 'judge', 'video', 'image']);
+export const AiRole = z.enum(['vision', 'reasoning', 'fast', 'judge', 'video', 'image', 'music']);
 export type AiRole = z.infer<typeof AiRole>;
 
 export const ModelRoute = z.object({
@@ -77,6 +77,17 @@ export type AiCallLog = z.infer<typeof AiCallLog>;
 
 export const CaptionScript = z.enum(['latn', 'taml', 'mixed']);
 
+/** A library track as the planner sees it. */
+export const PlanTrack = z.object({
+  id: z.string().min(1),
+  title: z.string(),
+  durationSec: z.number().positive().nullable(),
+  bpm: z.number().positive().nullable(),
+  /** Set when this track is the reference's own song: where in it the reference's music starts. */
+  offsetSec: z.number().nonnegative().nullable().default(null),
+});
+export type PlanTrack = z.infer<typeof PlanTrack>;
+
 export const PlanInput = z.object({
   styleDna: StyleDNA,
   contentDna: ContentDNA,
@@ -95,6 +106,17 @@ export const PlanInput = z.object({
   instagramHandle: z.string().nullable().default(null),
   /** True when source analysis produced a subject matte, so backgrounds can be replaced. */
   subjectMatte: z.boolean().default(false),
+  /**
+   * Music (engine 7): `match` composes a track like the reference's, falling back to the closest
+   * library track; `track` uses the chosen one; `instagram` and `none` render voice only.
+   */
+  music: z
+    .object({
+      mode: z.enum(['match', 'track', 'instagram', 'none']),
+      track: PlanTrack.nullable().default(null),
+      library: z.array(PlanTrack).max(50).default([]),
+    })
+    .default({ mode: 'none', track: null, library: [] }),
 });
 export type PlanInput = z.infer<typeof PlanInput>;
 
@@ -120,6 +142,17 @@ export const PlanResult = z.object({
     )
     .max(8)
     .default([]),
+  /** A track composed for this Reel (engine 7), stored in the music library; the plan's music
+   * uses the trackId `generated` until it is stored. */
+  generatedMusic: z
+    .object({
+      audioBase64: z.string().min(1),
+      durationSec: z.number().positive(),
+      modelId: z.string().min(1),
+      title: z.string().min(1).max(200),
+    })
+    .nullable()
+    .default(null),
   aiCalls: z.array(AiCallLog),
 });
 export type PlanResult = z.infer<typeof PlanResult>;

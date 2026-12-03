@@ -53,6 +53,7 @@ const TIMEOUT_MS: Record<AiRole, number> = {
   judge: 60_000,
   video: 240_000,
   image: 120_000,
+  music: 240_000,
 };
 
 /** Strips Markdown code fences some models put around JSON. */
@@ -214,6 +215,66 @@ export class AiService {
         });
         this.opts.router.recordSuccess(model);
         return res.dataUrl;
+      } catch (err) {
+        this.record(mine, {
+          ...base,
+          tokensIn: null,
+          tokensOut: null,
+          costUsd: null,
+          latencyMs: Math.max(0, Math.round(this.clock.now() - started)),
+          ok: false,
+          error: String(err).slice(0, 300),
+        });
+        this.opts.router.recordFailure(model);
+      }
+    }
+    throw new AiError('AI_EXHAUSTED', `All models failed for ${prompt.ref}.`, mine);
+  }
+
+  /**
+   * Composes music with the `music` models in order (budget, logging and fallback as for
+   * images). `accept` skips models that cannot serve this request (e.g. 30 s clip models for a
+   * longer Reel).
+   */
+  async music(
+    promptId: string,
+    vars: Record<string, string>,
+    accept: (modelId: string) => boolean = () => true,
+  ): Promise<{ audio: Buffer; format: string | null; modelId: string }> {
+    const prompt = this.opts.prompts.get(promptId);
+    const text = `${render(prompt.system, vars)}\n\n${render(prompt.user, vars)}`;
+    const models = this.opts.router.candidates(prompt.role).filter(accept);
+    const mine: AiCallLog[] = [];
+    if (!this.opts.provider.music || models.length === 0) {
+      throw new AiError('NO_MODEL', `No model available for role ${prompt.role}.`, mine);
+    }
+    for (const model of models) {
+      if (this.opts.budgetUsd !== undefined && this.spentUsd >= this.opts.budgetUsd) {
+        throw new AiError(
+          'AI_BUDGET_EXCEEDED',
+          `Model spend reached ${this.opts.budgetUsd} USD.`,
+          mine,
+        );
+      }
+      const started = this.clock.now();
+      const base = { role: prompt.role, modelId: model, promptRef: prompt.ref };
+      try {
+        const res = await this.opts.provider.music({
+          model,
+          prompt: text,
+          timeoutMs: TIMEOUT_MS[prompt.role],
+        });
+        this.record(mine, {
+          ...base,
+          tokensIn: null,
+          tokensOut: null,
+          costUsd: res.costUsd,
+          latencyMs: Math.max(0, Math.round(this.clock.now() - started)),
+          ok: true,
+          error: null,
+        });
+        this.opts.router.recordSuccess(model);
+        return { audio: res.audio, format: res.format, modelId: model };
       } catch (err) {
         this.record(mine, {
           ...base,

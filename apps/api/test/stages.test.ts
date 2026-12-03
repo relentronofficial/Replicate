@@ -8,6 +8,7 @@ import {
   contentDnas,
   createDb,
   generations,
+  musicTracks,
   projects,
   references,
   runMigrations,
@@ -28,7 +29,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { recordAiCalls, stageHooks } from '../src/dispatcher/stages.js';
+import { planMusicInput, recordAiCalls, stageHooks } from '../src/dispatcher/stages.js';
 import { fromGsUri } from '../src/storage/object-storage.js';
 import { FakeGcsStorage } from '../src/storage/fake-gcs.js';
 
@@ -323,6 +324,7 @@ describe('plan stage: reference timeline (engine 1)', () => {
           { id: 'sticker-0', pngBase64: tinyJpeg, mp4Base64: null },
           { id: 'broll-0', pngBase64: tinyJpeg, mp4Base64: tinyJpeg },
         ],
+        generatedMusic: null,
         aiCalls: [],
       };
       return result;
@@ -417,5 +419,81 @@ describe('ai_calls', () => {
       ['fast/one', 'content-beats@1', null, null, null, 30, false],
       ['fast/two', 'content-beats@1', 812, 64, '0.002100', 1200, true],
     ]);
+  });
+});
+
+describe('planMusicInput (engine 7)', () => {
+  const withSong = (offsetSec?: number): StyleDNA => ({
+    ...styleFixture,
+    music: {
+      ...(styleFixture.music as Exclude<StyleDNA['music'], 'unknown'>),
+      match: { title: 'Vaathi Coming', artist: 'Anirudh', ...(offsetSec ? { offsetSec } : {}) },
+    },
+  });
+
+  it('plays the uploaded copy of the reference song from where the reference used it', async () => {
+    const db = handle.db;
+    const rows = await db
+      .insert(musicTracks)
+      .values([
+        {
+          workspaceId: LOCAL_WORKSPACE_ID,
+          source: 'upload',
+          title: 'Other song',
+          licence: 'x',
+          bpm: 118,
+          gcsPath: 'gs://replicut-assets/music/a.m4a',
+        },
+        {
+          workspaceId: LOCAL_WORKSPACE_ID,
+          source: 'upload',
+          title: 'vaathi  coming!',
+          artist: 'ANIRUDH',
+          licence: 'x',
+          gcsPath: 'gs://replicut-assets/music/b.m4a',
+        },
+      ])
+      .returning();
+    const same = rows[1]!;
+    const other = rows[0]!;
+
+    const matched = await planMusicInput(
+      db,
+      LOCAL_WORKSPACE_ID,
+      { mode: 'match' },
+      withSong(42),
+      null,
+    );
+    expect(matched).toMatchObject({ mode: 'track', track: { id: same.id, offsetSec: 42 } });
+
+    const picked = await planMusicInput(
+      db,
+      LOCAL_WORKSPACE_ID,
+      { mode: 'track', trackId: other.id },
+      withSong(42),
+      null,
+    );
+    expect(picked).toMatchObject({ mode: 'track', track: { id: other.id, offsetSec: null } });
+
+    const noSong = await planMusicInput(
+      db,
+      LOCAL_WORKSPACE_ID,
+      { mode: 'match' },
+      styleFixture,
+      null,
+    );
+    expect(noSong.mode).toBe('match');
+    expect(noSong.library.map((t) => t.id)).toEqual(expect.arrayContaining([same.id, other.id]));
+
+    for (const mode of ['instagram', 'none'] as const) {
+      expect(await planMusicInput(db, LOCAL_WORKSPACE_ID, { mode }, withSong(), null)).toEqual({
+        mode,
+        track: null,
+        library: [],
+      });
+    }
+    // An unreadable stored choice falls back to matching the reference.
+    const bad = await planMusicInput(db, LOCAL_WORKSPACE_ID, { mode: 'nope' }, styleFixture, null);
+    expect(bad.mode).toBe('match');
   });
 });

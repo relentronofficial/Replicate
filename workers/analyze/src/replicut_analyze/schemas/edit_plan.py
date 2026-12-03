@@ -77,6 +77,7 @@ class PlanMusic(BaseModel):
     gainDb: Annotated[float, Field(le=0.0)]
     duck: bool
     beatAlign: bool
+    startSec: Annotated[float | None, Field(ge=0.0)] = None
 
 
 class Logo(RootModel[str]):

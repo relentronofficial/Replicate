@@ -149,6 +149,8 @@ services:
       VIDEO_MODELS: ${VIDEO_MODELS:-}
       VIDEO_MAX_CLIPS: ${VIDEO_MAX_CLIPS:-3}
       VIDEO_BUDGET_USD: ${VIDEO_BUDGET_USD:-1.5}
+      # Composed background music (Lyria) per Reel.
+      MUSIC_BUDGET_USD: ${MUSIC_BUDGET_USD:-0.2}
     ports: ['8002:8002']
     healthcheck:
       <<: *node-healthcheck

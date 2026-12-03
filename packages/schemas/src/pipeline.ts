@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AiCallLog } from './jobs.js';
 import { TechniqueCoverage } from './coverage.js';
 import { Technique } from './reference-timeline.js';
+import { MusicMatch } from './style-dna.js';
 
 /**
  * Generation pipeline contracts (PRD 5.2, 9.2, 9.3): job types, the progress events streamed to
@@ -68,6 +69,7 @@ export const STEP_LABELS: Record<string, Label> = {
   },
   writing_plan: { en: 'Writing the edit plan', 'ta-Latn': 'Edit plan ezhudhurom' },
   animating_broll: { en: 'Animating B-roll', 'ta-Latn': 'B-roll-ku animation podrom' },
+  choosing_music: { en: 'Choosing the music', 'ta-Latn': 'Music select pannrom' },
   cutting: { en: 'Cutting your video', 'ta-Latn': 'Ungal video-va cut pannrom' },
   encoding: { en: 'Encoding the Reel', 'ta-Latn': 'Reel-a encode pannrom' },
   completed: { en: 'Your Reel is ready', 'ta-Latn': 'Ungal Reel ready!' },
@@ -90,6 +92,7 @@ export const KNOWN_STEPS = [
   'mapping_style',
   'writing_plan',
   'animating_broll',
+  'choosing_music',
   'cutting',
   'encoding',
   'uploading',
@@ -169,6 +172,24 @@ export const JobFailure = z
   .meta({ title: 'JobFailure' });
 export type JobFailure = z.infer<typeof JobFailure>;
 
+/**
+ * Background music of a project's Reel (engine 7):
+ * - `match`: a new original track composed to match the reference's music (tempo, key, style);
+ * - `track`: a track from the workspace's music library (uploaded by the creator, or generated);
+ * - `instagram`: no music in the file, so the creator adds the song in Instagram when posting
+ *   (Instagram licenses its music library for Reels);
+ * - `none`: voice only.
+ */
+export const MusicChoice = z
+  .discriminatedUnion('mode', [
+    z.strictObject({ mode: z.literal('match') }),
+    z.strictObject({ mode: z.literal('track'), trackId: z.uuid() }),
+    z.strictObject({ mode: z.literal('instagram') }),
+    z.strictObject({ mode: z.literal('none') }),
+  ])
+  .meta({ id: 'MusicChoice' });
+export type MusicChoice = z.infer<typeof MusicChoice>;
+
 export const CreateProjectRequest = z.strictObject({
   referenceAssetId: z.uuid(),
   sourceAssetId: z.uuid(),
@@ -180,6 +201,7 @@ export const CreateProjectRequest = z.strictObject({
     .regex(/^@?[A-Za-z0-9._]{1,30}$/, 'expected an Instagram handle')
     .transform((h) => h.replace(/^@/, ''))
     .optional(),
+  music: MusicChoice.default({ mode: 'match' }),
 });
 export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 
@@ -189,9 +211,50 @@ export const ProjectDto = z.object({
   referenceId: z.uuid(),
   referenceAssetId: z.uuid(),
   sourceAssetId: z.uuid(),
+  music: MusicChoice,
   createdAt: z.iso.datetime(),
 });
 export type ProjectDto = z.infer<typeof ProjectDto>;
+
+/** Change a project's settings before generating again. */
+export const UpdateProjectRequest = z.strictObject({ music: MusicChoice });
+export type UpdateProjectRequest = z.infer<typeof UpdateProjectRequest>;
+
+/** A track in the workspace's music library. */
+export const MusicTrackDto = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  artist: z.string().nullable(),
+  /** `upload`: the creator's own file (they confirmed the rights); `generated`: made for them. */
+  source: z.enum(['upload', 'generated']),
+  licence: z.string(),
+  durationSec: z.number().nullable(),
+  bpm: z.number().nullable(),
+  createdAt: z.iso.datetime(),
+  /** Short-lived URL to preview the track. */
+  previewUrl: z.url().optional(),
+});
+export type MusicTrackDto = z.infer<typeof MusicTrackDto>;
+
+/** Adds an uploaded audio file (asset of kind `music`, ready) to the library. */
+export const CreateMusicTrackRequest = z.strictObject({
+  assetId: z.uuid(),
+  title: z.string().trim().min(1).max(200),
+  artist: z.string().trim().min(1).max(200).optional(),
+});
+export type CreateMusicTrackRequest = z.infer<typeof CreateMusicTrackRequest>;
+
+/** The reference's music as analysed, for the creator (measured facts, and the song if named). */
+export const ReferenceMusicDto = z.object({
+  bpm: z.number().nullable(),
+  key: z.string().nullable(),
+  style: z.string().nullable(),
+  /** Named by audio fingerprint (reliable). */
+  match: MusicMatch.nullable(),
+  /** Named by the video model only (unverified). */
+  guess: z.object({ title: z.string(), artist: z.string() }).nullable(),
+});
+export type ReferenceMusicDto = z.infer<typeof ReferenceMusicDto>;
 
 /** Only the first version exists in the MVP; regenerate/refine triggers come later. */
 export const CreateGenerationRequest = z.strictObject({
@@ -229,6 +292,19 @@ export const GenerationDto = z.object({
       coverage: z.array(TechniqueCoverage).nullable(),
     })
     .nullable(),
+  /** The project's music choice, the track the Reel uses, and the reference's music. */
+  music: z.object({
+    choice: MusicChoice,
+    track: z
+      .object({
+        id: z.uuid(),
+        title: z.string(),
+        artist: z.string().nullable(),
+        source: z.enum(['upload', 'generated']),
+      })
+      .nullable(),
+    reference: ReferenceMusicDto.nullable(),
+  }),
 });
 export type GenerationDto = z.infer<typeof GenerationDto>;
 

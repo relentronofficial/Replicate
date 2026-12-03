@@ -408,9 +408,15 @@ export function buildGraph(inp: GraphInputs): { graph: string; video: string; au
   let audio = speech;
   if (inp.musicInput !== null && plan.music) {
     const total = r3(planDurationSec(plan));
+    const start = r3(plan.music.startSec ?? 0);
+    const fadeOut = r3(Math.max(0, total - 1.5));
+    // From the chosen point in the track, looped to the Reel's length, levelled to -16 LUFS so
+    // gainDb is the gap under the voice, with a short fade in and a fade out at the end.
     parts.push(
-      `[${inp.musicInput}:a]aloop=loop=-1:size=2147483647,atrim=end=${total},asetpts=PTS-STARTPTS,` +
-        `aresample=48000,aformat=channel_layouts=stereo,volume=${plan.music.gainDb}dB[music]`,
+      `[${inp.musicInput}:a]atrim=start=${start},asetpts=PTS-STARTPTS,` +
+        `aloop=loop=-1:size=2147483647,atrim=end=${total},asetpts=PTS-STARTPTS,` +
+        'loudnorm=I=-16:TP=-2:LRA=11,aresample=48000,aformat=channel_layouts=stereo,' +
+        `volume=${plan.music.gainDb}dB,afade=t=in:d=0.5,afade=t=out:st=${fadeOut}:d=1.5[music]`,
     );
     if (plan.music.duck) {
       // Duck the music whenever there is speech (PRD RN-6: speech >= 10 dB above music).

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dHash } from '../src/media/fingerprint.js';
-import { checkMedia, parseRate, type ProbeResult } from '../src/media/probe.js';
+import { checkAudio, checkMedia, parseRate, type ProbeResult } from '../src/media/probe.js';
 
 const video = (durationSec: number, extra: object = {}): ProbeResult => ({
   format: { duration: String(durationSec) },
@@ -94,5 +94,25 @@ describe('dHash', () => {
 
   it('rejects frames that are not 9x8', () => {
     expect(() => dHash(new Uint8Array(64))).toThrow();
+  });
+});
+
+describe('checkAudio (music uploads)', () => {
+  const audio = (duration: string): ProbeResult => ({
+    streams: [{ codec_type: 'audio' }],
+    format: { duration },
+  });
+  it('accepts a track up to 10 minutes', () => {
+    expect(checkAudio(audio('183.5'))).toEqual({ ok: true, durationSec: 183.5 });
+  });
+  it('refuses a file without sound, an unreadable one and one over 10 minutes', () => {
+    expect(
+      checkAudio({ streams: [{ codec_type: 'video' }], format: { duration: '5' } }),
+    ).toMatchObject({
+      ok: false,
+      code: 'NO_AUDIO_STREAM',
+    });
+    expect(checkAudio(audio('N/A'))).toMatchObject({ ok: false, code: 'CORRUPT_FILE' });
+    expect(checkAudio(audio('601'))).toMatchObject({ ok: false, code: 'MUSIC_TOO_LONG' });
   });
 });

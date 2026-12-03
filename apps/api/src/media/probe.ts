@@ -14,6 +14,7 @@ export interface ProbeResult {
     avg_frame_rate?: string;
     duration?: string;
     disposition?: { attached_pic?: number };
+    channels?: number;
   }[];
 }
 
@@ -52,6 +53,26 @@ export function parseRate(rate: string | undefined): number {
   if (num === undefined || !Number.isFinite(num)) return Number.NaN;
   if (den === undefined) return num;
   return den === 0 ? Number.NaN : num / den;
+}
+
+/** Rules for a music upload: an audio stream of a known length, at most 10 minutes. */
+export function checkAudio(
+  probe: ProbeResult,
+): { ok: true; durationSec: number } | { ok: false; code: ProblemCode; detail: string } {
+  const audio = probe.streams?.find((s) => s.codec_type === 'audio');
+  if (!audio) return { ok: false, code: 'NO_AUDIO_STREAM', detail: 'The file has no sound.' };
+  const durationSec = Number(probe.format?.duration ?? audio.duration);
+  if (!Number.isFinite(durationSec) || durationSec <= 0) {
+    return { ok: false, code: 'CORRUPT_FILE', detail: 'The audio could not be read.' };
+  }
+  if (durationSec > UPLOAD_LIMITS.maxMusicSec) {
+    return {
+      ok: false,
+      code: 'MUSIC_TOO_LONG',
+      detail: `The track is ${durationSec.toFixed(0)} s; the limit is ${UPLOAD_LIMITS.maxMusicSec} s.`,
+    };
+  }
+  return { ok: true, durationSec };
 }
 
 /** Applies the upload rules of PRD UP-2 to an ffprobe result. Pure, so it is easy to test. */

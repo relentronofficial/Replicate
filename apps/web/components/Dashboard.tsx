@@ -1,12 +1,13 @@
 'use client';
 
-import type { ProjectSummary } from '@replicut/schemas';
+import type { MusicChoice, ProjectSummary } from '@replicut/schemas';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ApiError, api as defaultApi, type Api } from '../lib/api';
 import { uploadFile } from '../lib/upload';
 import { readDuration as defaultReadDuration } from '../lib/validate';
 import { DropZone } from './DropZone';
+import { MusicPicker, validChoice } from './MusicPicker';
 
 export interface DashboardProps {
   api?: Api;
@@ -35,6 +36,7 @@ export function Dashboard({
   const [error, setError] = useState<string | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [handle, setHandle] = useState('');
+  const [music, setMusic] = useState<MusicChoice>({ mode: 'match' });
   const validHandle = /^@?[A-Za-z0-9._]{0,30}$/.test(handle.trim());
 
   // The handle is a per-browser convenience; the page works without storage.
@@ -72,7 +74,12 @@ export function Dashboard({
       } catch {
         // Storage blocked: nothing to remember.
       }
-      const project = await api.createProject(refId, srcId, h.replace(/^@/, '') || undefined);
+      const project = await api.createProject(
+        refId,
+        srcId,
+        h.replace(/^@/, '') || undefined,
+        music,
+      );
       const generation = await api.createGeneration(project.id);
       go(`/generations/${generation.id}`);
     } catch (err) {
@@ -85,7 +92,7 @@ export function Dashboard({
     }
   }
 
-  const ready = reference && source && attested && validHandle && !busy;
+  const ready = reference && source && attested && validHandle && validChoice(music) && !busy;
   return (
     <main>
       <h1>Replicut</h1>
@@ -136,6 +143,7 @@ export function Dashboard({
           Use letters, numbers, dots and underscores only (up to 30).
         </p>
       )}
+      <MusicPicker value={music} onChange={setMusic} api={api} upload={upload} disabled={busy} />
       <label className="attest">
         <input
           type="checkbox"

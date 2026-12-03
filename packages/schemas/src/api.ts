@@ -10,10 +10,12 @@ export const UPLOAD_LIMITS = {
   maxBytes: 500 * 1024 * 1024,
   maxSourceSec: 180,
   maxReferenceSec: 90,
+  /** Music library tracks. */
+  maxMusicSec: 600,
 } as const;
 
-/** Kinds of media a user uploads in the MVP flow. */
-export const UploadKind = z.enum(['reference', 'source']);
+/** Kinds of media a user uploads: the two videos, and `music`: an audio file (or a video whose sound is used) for the music library. */
+export const UploadKind = z.enum(['reference', 'source', 'music']);
 export type UploadKind = z.infer<typeof UploadKind>;
 
 /** Stable machine-readable error codes (PRD 9.1). */
@@ -26,6 +28,8 @@ export const ProblemCode = z.enum([
   'SOURCE_TOO_LONG',
   'REFERENCE_TOO_LONG',
   'NO_VIDEO_STREAM',
+  'NO_AUDIO_STREAM',
+  'MUSIC_TOO_LONG',
   'CORRUPT_FILE',
   'INVALID_STATE',
   'INTERNAL_ERROR',

@@ -11,7 +11,7 @@ import type { FastifyInstance } from 'fastify';
 import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
 import { PHASH_SAMPLES, perceptualHash, sha256 } from '../media/fingerprint.js';
-import { ProbeFailed, checkMedia, ffprobe } from '../media/probe.js';
+import { ProbeFailed, checkAudio, checkMedia, ffprobe } from '../media/probe.js';
 import { ProblemError } from '../problem.js';
 import { fromGsUri, toGsUri, type ObjectStorage } from '../storage/object-storage.js';
 
@@ -108,8 +108,13 @@ export function registerUploadRoutes(app: FastifyInstance, deps: UploadDeps): vo
         `Files are limited to ${UPLOAD_LIMITS.maxBytes} bytes.`,
       );
     }
-    if (!body.mime.startsWith('video/')) {
-      throw new ProblemError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Upload a video file.');
+    const music = body.kind === 'music';
+    if (!body.mime.startsWith('video/') && !(music && body.mime.startsWith('audio/'))) {
+      throw new ProblemError(
+        415,
+        'UNSUPPORTED_MEDIA_TYPE',
+        music ? 'Upload an audio file.' : 'Upload a video file.',
+      );
     }
 
     const id = uuidv7();
@@ -146,7 +151,7 @@ export function registerUploadRoutes(app: FastifyInstance, deps: UploadDeps): vo
       throw new ProblemError(
         409,
         'INVALID_STATE',
-        'Only uploaded references and sources can be completed.',
+        'Only uploaded references, sources and music can be completed.',
       );
     }
     // Idempotent: completing again returns the earlier outcome.
@@ -173,6 +178,29 @@ export function registerUploadRoutes(app: FastifyInstance, deps: UploadDeps): vo
     await db.update(assets).set({ status: 'uploaded' }).where(eq(assets.id, id));
 
     const input = storage.internalReadUrl(ref);
+    if (kind.data === 'music') {
+      let audio;
+      try {
+        audio = checkAudio(await ffprobe(input));
+      } catch (err) {
+        if (err instanceof ProbeFailed)
+          throw await reject(row, 'CORRUPT_FILE', 'The audio could not be read.');
+        throw err;
+      }
+      if (!audio.ok) throw await reject(row, audio.code, audio.detail);
+      const digest = await sha256(await storage.read(ref));
+      [row] = (await db
+        .update(assets)
+        .set({
+          status: 'ready',
+          durationSec: audio.durationSec,
+          sha256: digest,
+          rejectionCode: null,
+        })
+        .where(eq(assets.id, id))
+        .returning()) as [AssetRow];
+      return toDto(row);
+    }
     let check;
     try {
       check = checkMedia(kind.data, await ffprobe(input));

@@ -1,10 +1,17 @@
 'use client';
 
-import { labelFor, type GenerationDto, type Label, type ProgressEvent } from '@replicut/schemas';
+import {
+  labelFor,
+  type GenerationDto,
+  type MusicChoice,
+  type Label,
+  type ProgressEvent,
+} from '@replicut/schemas';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { api as defaultApi, type Api } from '../lib/api';
 import { messageFor } from '../lib/messages';
+import { MusicPicker, mmss, validChoice } from './MusicPicker';
 import { ReferenceBreakdown } from './ReferenceBreakdown';
 
 /** The subset of EventSource the screen uses, so tests can drive it. */
@@ -44,6 +51,7 @@ export function Processing({
   const [state, setState] = useState<State>({ kind: 'running', pct: 0, steps: [] });
   const [projectId, setProjectId] = useState<string | null>(null);
   const [breakdown, setBreakdown] = useState<GenerationDto['referenceBreakdown']>(null);
+  const [music, setMusic] = useState<GenerationDto['music'] | null>(null);
   const done = useRef(false);
 
   useEffect(() => {
@@ -59,10 +67,15 @@ export function Processing({
         return;
       }
       // The reference breakdown is saved by the plan step; fetch it unless we already have it.
-      if (dto) setBreakdown(dto.referenceBreakdown);
-      else
+      if (dto) {
+        setBreakdown(dto.referenceBreakdown);
+        setMusic(dto.music);
+      } else
         api.getGeneration(generationId).then(
-          (g) => setBreakdown(g.referenceBreakdown),
+          (g) => {
+            setBreakdown(g.referenceBreakdown);
+            setMusic(g.music);
+          },
           () => {},
         );
       const download = await api.download(generationId).catch(() => null);
@@ -80,6 +93,7 @@ export function Processing({
 
     const fromDto = (g: GenerationDto) => {
       setProjectId(g.projectId);
+      if (g.music) setMusic(g.music);
       if (g.referenceBreakdown) setBreakdown(g.referenceBreakdown);
       if (g.status === 'completed') void finish(true, undefined, g);
       else if (g.status === 'failed' || g.status === 'cancelled')
@@ -137,6 +151,18 @@ export function Processing({
         ) : (
           <p role="alert">The Reel is ready but could not be loaded. Refresh to try again.</p>
         )}
+        {music ? (
+          <MusicPanel
+            music={music}
+            api={api}
+            remake={async (choice) => {
+              if (!projectId) return;
+              await api.updateProject(projectId, choice);
+              const next = await api.createGeneration(projectId);
+              go(`/generations/${next.id}`);
+            }}
+          />
+        ) : null}
         {breakdown ? <ReferenceBreakdown breakdown={breakdown} /> : null}
         <p>
           <a href="/">Make another Reel</a>
@@ -188,5 +214,101 @@ export function Processing({
       </ol>
       {breakdown ? <ReferenceBreakdown breakdown={breakdown} /> : null}
     </main>
+  );
+}
+
+/** The reference's music, the music this Reel uses, and a way to change it (engine 7). */
+export function MusicPanel({
+  music,
+  api,
+  remake,
+}: {
+  music: GenerationDto['music'];
+  api: Api;
+  remake: (choice: MusicChoice) => Promise<void>;
+}) {
+  const [choice, setChoice] = useState<MusicChoice>(music.choice);
+  const [busy, setBusy] = useState(false);
+  const ref = music.reference;
+  const song = ref?.match ?? ref?.guess ?? null;
+  const verified = Boolean(ref?.match);
+  const start = ref?.match?.offsetSec;
+  const changed = JSON.stringify(choice) !== JSON.stringify(music.choice);
+  return (
+    <section aria-labelledby="music-heading" className="music-panel">
+      <h2 id="music-heading">Music</h2>
+      {ref && (ref.bpm || ref.key || ref.style || song) ? (
+        <p>
+          Reference music:{' '}
+          {[ref.bpm ? `${Math.round(ref.bpm)} BPM` : null, ref.key, ref.style]
+            .filter(Boolean)
+            .join(' · ')}
+          {song ? (
+            <>
+              <br />
+              Song: <strong>{song.title}</strong> by {song.artist}
+              {verified ? (
+                ref?.match?.link ? (
+                  <>
+                    {' '}
+                    (
+                    <a href={ref.match.link} target="_blank" rel="noreferrer">
+                      listen
+                    </a>
+                    )
+                  </>
+                ) : null
+              ) : (
+                <span className="muted"> (a guess from the video model, not verified)</span>
+              )}
+              {start != null ? <span> from {mmss(start)}</span> : null}
+            </>
+          ) : null}
+        </p>
+      ) : (
+        <p className="muted">We found no background music in the reference.</p>
+      )}
+      <p>
+        This Reel:{' '}
+        {music.choice.mode === 'instagram'
+          ? 'no music in the file, add it in Instagram.'
+          : music.choice.mode === 'none'
+            ? 'no music.'
+            : music.track
+              ? `${music.track.title}${music.track.artist ? ` · ${music.track.artist}` : ''}${
+                  music.track.source === 'generated' ? ' (an original track composed for you)' : ''
+                }`
+              : 'no music.'}
+      </p>
+      {music.choice.mode === 'instagram' ? (
+        <p className="note">
+          When you post: tap <strong>Add audio</strong>
+          {song ? (
+            <>
+              , search <strong>{`${song.title} ${song.artist}`}</strong>
+              {start != null ? <>, and start it at {mmss(start)}</> : null}
+            </>
+          ) : (
+            <>, and pick a song</>
+          )}
+          . Instagram licenses the songs in its library for Reels.
+        </p>
+      ) : null}
+      <details>
+        <summary>Change the music</summary>
+        <MusicPicker value={choice} onChange={setChoice} api={api} disabled={busy} />
+        <button
+          type="button"
+          className="primary"
+          disabled={!changed || !validChoice(choice) || busy}
+          onClick={() => {
+            setBusy(true);
+            remake(choice).catch(() => setBusy(false));
+          }}
+        >
+          Make it again with this music
+        </button>
+      </details>
+    </section>
   );
 }

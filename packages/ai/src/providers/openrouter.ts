@@ -5,6 +5,8 @@ import type {
   ChatResponse,
   ImageRequest,
   ImageResponse,
+  MusicRequest,
+  MusicResponse,
 } from '../types.js';
 
 export interface OpenRouterOptions {
@@ -20,8 +22,14 @@ export interface OpenRouterOptions {
 /** OpenRouter through the OpenAI-compatible SDK (PRD 7.2). */
 export class OpenRouterProvider implements ChatProvider {
   private readonly client: OpenAI;
+  private readonly apiKey: string;
+  private readonly baseURL: string;
+  private readonly fetchImpl: typeof fetch;
 
   constructor(opts: OpenRouterOptions) {
+    this.apiKey = opts.apiKey;
+    this.baseURL = opts.baseURL ?? 'https://openrouter.ai/api/v1';
+    this.fetchImpl = opts.fetch ?? fetch;
     this.client = new OpenAI({
       apiKey: opts.apiKey,
       baseURL: opts.baseURL ?? 'https://openrouter.ai/api/v1',
@@ -106,6 +114,76 @@ export class OpenRouterProvider implements ChatProvider {
       costUsd: typeof usage?.cost === 'number' ? usage.cost : null,
     };
   }
+
+  /** Music models (Lyria) answer on chat completions with streamed audio deltas. */
+  async music(request: MusicRequest): Promise<MusicResponse> {
+    const res = await this.fetchImpl(`${this.baseURL}/chat/completions`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(request.timeoutMs),
+      headers: {
+        authorization: `Bearer ${this.apiKey}`,
+        'content-type': 'application/json',
+        accept: 'text/event-stream',
+      },
+      body: JSON.stringify({
+        model: request.model,
+        messages: [{ role: 'user', content: request.prompt }],
+        modalities: ['text', 'audio'],
+        stream: true,
+        usage: { include: true },
+        provider: { data_collection: 'deny' },
+      }),
+    });
+    if (!res.ok || !res.body) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`music ${res.status}: ${text.replace(/\s+/g, ' ').slice(0, 300)}`);
+    }
+    return readAudioStream(res.body);
+  }
+}
+
+/** Reads an OpenRouter streamed chat reply (SSE) and joins its audio deltas. */
+export async function readAudioStream(
+  body: ReadableStream<Uint8Array>,
+): Promise<{ audio: Buffer; format: string | null; costUsd: number | null }> {
+  const decoder = new TextDecoder();
+  const reader = body.getReader();
+  let buffered = '';
+  const chunks: string[] = [];
+  let format: string | null = null;
+  let costUsd: number | null = null;
+  const take = (line: string) => {
+    if (!line.startsWith('data:')) return;
+    const data = line.slice(5).trim();
+    if (!data || data === '[DONE]') return;
+    let event: {
+      choices?: { delta?: { audio?: { data?: string; format?: string } } }[];
+      usage?: { cost?: number };
+      error?: { message?: string };
+    };
+    try {
+      event = JSON.parse(data) as typeof event;
+    } catch {
+      return;
+    }
+    if (event.error) throw new Error(`music stream: ${String(event.error.message).slice(0, 200)}`);
+    const audio = event.choices?.[0]?.delta?.audio;
+    if (typeof audio?.data === 'string') chunks.push(audio.data);
+    if (typeof audio?.format === 'string') format = audio.format;
+    if (typeof event.usage?.cost === 'number') costUsd = event.usage.cost;
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value) buffered += decoder.decode(value, { stream: true });
+    const lines = buffered.split('\n');
+    buffered = lines.pop() ?? '';
+    for (const line of lines) take(line.trim());
+    if (done) break;
+  }
+  take(buffered.trim());
+  const audio = Buffer.from(chunks.join(''), 'base64');
+  if (audio.length === 0) throw new Error('music model returned no audio');
+  return { audio, format, costUsd };
 }
 
 /**
