@@ -197,6 +197,8 @@ export const projects = pgTable(
     createdBy: uuid()
       .notNull()
       .references(() => users.id),
+    /** Instagram handle for the follow card, without the @; null shows no follow card. */
+    instagramHandle: text(),
     createdAt: createdAt(),
   },
   (t) => [index().on(t.workspaceId, t.createdAt.desc())],

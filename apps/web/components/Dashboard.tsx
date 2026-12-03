@@ -34,6 +34,17 @@ export function Dashboard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [handle, setHandle] = useState('');
+  const validHandle = /^@?[A-Za-z0-9._]{0,30}$/.test(handle.trim());
+
+  // The handle is a per-browser convenience; the page works without storage.
+  useEffect(() => {
+    try {
+      setHandle(localStorage.getItem('replicut.instagramHandle') ?? '');
+    } catch {
+      // Storage blocked: start empty.
+    }
+  }, []);
 
   useEffect(() => {
     api.listProjects().then(setProjects, () => setProjects([]));
@@ -55,7 +66,13 @@ export function Dashboard({
         send('reference', reference),
         send('source', source),
       ]);
-      const project = await api.createProject(refId, srcId);
+      const h = handle.trim();
+      try {
+        localStorage.setItem('replicut.instagramHandle', h);
+      } catch {
+        // Storage blocked: nothing to remember.
+      }
+      const project = await api.createProject(refId, srcId, h.replace(/^@/, '') || undefined);
       const generation = await api.createGeneration(project.id);
       go(`/generations/${generation.id}`);
     } catch (err) {
@@ -68,7 +85,7 @@ export function Dashboard({
     }
   }
 
-  const ready = reference && source && attested && !busy;
+  const ready = reference && source && attested && validHandle && !busy;
   return (
     <main>
       <h1>Replicut</h1>
@@ -101,6 +118,24 @@ export function Dashboard({
           disabled={busy}
         />
       </section>
+      <label className="handle">
+        Your Instagram handle (optional, for the follow card at the end)
+        <input
+          type="text"
+          inputMode="text"
+          autoComplete="off"
+          placeholder="@yourhandle"
+          value={handle}
+          onChange={(e) => setHandle(e.target.value)}
+          disabled={busy}
+          aria-invalid={!validHandle}
+        />
+      </label>
+      {!validHandle && (
+        <p role="alert" className="error">
+          Use letters, numbers, dots and underscores only (up to 30).
+        </p>
+      )}
       <label className="attest">
         <input
           type="checkbox"

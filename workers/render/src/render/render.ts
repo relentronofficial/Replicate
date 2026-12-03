@@ -111,8 +111,11 @@ export async function render(
       await writeFile(assPath, ass);
     }
   }
-  // Motion graphics: each title as a short transparent clip, overlaid in its window.
-  const overlays = plan.overlays ?? [];
+  // Motion graphics: each overlay as a short transparent clip, overlaid in its window. Particles
+  // go down first so text and cards sit on top of them.
+  const overlays = [...(plan.overlays ?? [])].sort(
+    (a, b) => Number(b.type === 'particles') - Number(a.type === 'particles'),
+  );
   const clips = await renderTitles(overlays, `${files.output}.titles`);
   const firstTitle = inputs.length / 2;
   for (const clip of clips) inputs.push('-i', clip);

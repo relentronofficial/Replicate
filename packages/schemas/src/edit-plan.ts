@@ -132,11 +132,54 @@ export const TitleOverlay = z
     accent: z.string().min(1).max(24).optional(),
     look: TitleLook,
     color: HexColor,
+    /** How it enters and leaves, from the reference: spring pop, typewriter with cursor, glow flicker. */
+    animation: z.enum(['spring', 'typewriter', 'flicker']).optional(),
+    /** Where it sits; default lower middle (over the chest, clear of the face). */
+    position: z.enum(['upper', 'center', 'lower', 'bottom']).optional(),
+    /** Colour of the accent line when it differs from `color`. */
+    accentColor: HexColor.optional(),
   })
   .meta({ id: 'TitleOverlay' });
 
+/** A rubber stamp that slams onto the frame (e.g. "DISCLAIMER"), with a shake. */
+export const StampOverlay = z
+  .strictObject({
+    type: z.literal('stamp'),
+    at: Seconds,
+    until: Seconds,
+    text: z.string().min(1).max(24),
+    color: HexColor,
+  })
+  .meta({ id: 'StampOverlay' });
+
+/** Sparks and embers drifting over the frame. */
+export const ParticlesOverlay = z
+  .strictObject({
+    type: z.literal('particles'),
+    at: Seconds,
+    until: Seconds,
+    color: HexColor,
+  })
+  .meta({ id: 'ParticlesOverlay' });
+
+/** Instagram follow card: avatar, handle, then the Follow button is tapped and turns to Following. */
+export const FollowOverlay = z
+  .strictObject({
+    type: z.literal('follow'),
+    at: Seconds,
+    until: Seconds,
+    /** Instagram handle without the @. */
+    handle: z.string().regex(/^[A-Za-z0-9._]{1,30}$/),
+  })
+  .meta({ id: 'FollowOverlay' });
+
+export const Overlay = z
+  .discriminatedUnion('type', [TitleOverlay, StampOverlay, ParticlesOverlay, FollowOverlay])
+  .meta({ id: 'Overlay' });
+export type Overlay = z.infer<typeof Overlay>;
+
 /** Sound effects, synthesised by the renderer (no third-party audio). */
-export const SfxKind = z.enum(['whoosh', 'pop', 'ding', 'riser', 'boom']);
+export const SfxKind = z.enum(['whoosh', 'pop', 'ding', 'riser', 'boom', 'click', 'typing']);
 export type SfxKind = z.infer<typeof SfxKind>;
 
 export const SfxCue = z
@@ -156,7 +199,7 @@ export const EditPlan = z
     color: PlanColor.optional(),
     music: PlanMusic.optional(),
     brand: Brand.optional(),
-    overlays: z.array(TitleOverlay).max(40).optional(),
+    overlays: z.array(Overlay).max(60).optional(),
     sfx: z.array(SfxCue).max(120).optional(),
   })
   .meta({ title: 'EditPlan' });

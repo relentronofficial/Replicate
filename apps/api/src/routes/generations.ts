@@ -200,6 +200,7 @@ export function registerGenerationRoutes(app: FastifyInstance, deps: GenerationD
         .values({
           workspaceId: wid,
           title: body.title ?? null,
+          instagramHandle: body.instagramHandle ?? null,
           referenceId: ref.id,
           sourceAssetId: source.id,
           createdBy: LOCAL_USER_ID,

@@ -9,6 +9,7 @@ import {
   labelContent,
   writeCaptions,
   type ChatProvider,
+  type StampChoice,
   type TitleChoice,
 } from '@replicut/ai';
 import {
@@ -21,6 +22,7 @@ import {
 } from '@replicut/schemas';
 import type { FastifyInstance } from 'fastify';
 import { decompose } from './decompose.js';
+import { referenceBrief, titleCountFromReference } from './director.js';
 import { PlanImpossible, heuristicPlan } from './heuristic.js';
 import { decorate, ruleTitles, titleCountFor } from './motion.js';
 
@@ -134,6 +136,12 @@ export async function runPlan(
   }
   // Captions in the user's script and keyword titles from the model; rules when it cannot.
   let titles: TitleChoice[] | null = null;
+  let stamps: StampChoice[] = [];
+  const seconds = planDurationSec(editPlan);
+  // With the reference timeline, as many titles as the reference has per second.
+  const titleCount = referenceTimeline
+    ? titleCountFromReference(referenceTimeline, seconds)
+    : titleCountFor(seconds);
   if (ai) {
     try {
       const written = await writeCaptions(
@@ -142,15 +150,23 @@ export async function runPlan(
         input.captionScript,
         content.durationSec,
         content.keyPhrases,
-        titleCountFor(planDurationSec(editPlan)),
+        titleCount,
+        referenceBrief(referenceTimeline),
       );
       editPlan = written.plan;
       if (written.titles.length) titles = written.titles;
+      stamps = written.stamps;
     } catch (err) {
       if (!(err instanceof AiError)) throw err;
     }
   }
-  editPlan = decorate(editPlan, style, content, titles ?? ruleTitles(editPlan, content.keyPhrases));
+  editPlan = decorate(
+    editPlan,
+    style,
+    content,
+    titles ?? ruleTitles(editPlan, content.keyPhrases, titleCount || undefined),
+    { timeline: referenceTimeline, stamps, handle: input.instagramHandle },
+  );
   await report('writing_plan', 100);
   return {
     editPlan,

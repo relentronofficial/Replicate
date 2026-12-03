@@ -36,6 +36,8 @@ jobs:
           gcloud compute ssh replicut-demo --zone=asia-south1-a --quiet --command '
             cd /opt/replicut
             dc() { sudo docker compose -f docker-compose.yml -f compose.gcp.yml "$@"; }
+            # Wait (up to 15 min) for a planner image that has the comparison script.
+            for i in $(seq 90); do dc exec -T planner test -f dist/eval-decompose.js 2>/dev/null && break; sleep 10; done
             path=$(dc exec -T postgres psql -U replicut -At -c "select a.gcs_path from \"references\" r join assets a on a.id = r.asset_id order by r.created_at desc limit 1")
             bucket=$(echo "$path" | sed -E "s#gs://([^/]+)/.*#\1#")
             key=$(echo "$path" | sed -E "s#gs://[^/]+/##; s#/#%2F#g")

@@ -170,6 +170,13 @@ export const CreateProjectRequest = z.strictObject({
   referenceAssetId: z.uuid(),
   sourceAssetId: z.uuid(),
   title: z.string().min(1).max(200).optional(),
+  /** The creator's Instagram handle for the follow card (with or without the @). */
+  instagramHandle: z
+    .string()
+    .trim()
+    .regex(/^@?[A-Za-z0-9._]{1,30}$/, 'expected an Instagram handle')
+    .transform((h) => h.replace(/^@/, ''))
+    .optional(),
 });
 export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 

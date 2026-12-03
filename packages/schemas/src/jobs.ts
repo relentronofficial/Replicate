@@ -85,6 +85,8 @@ export const PlanInput = z.object({
   referenceVideoUrl: z.url().nullable().default(null),
   /** The reference's edit timeline from an earlier decomposition (cached per fingerprint). */
   referenceTimeline: ReferenceTimeline.nullable().default(null),
+  /** Instagram handle for a follow card, without the @. */
+  instagramHandle: z.string().nullable().default(null),
 });
 export type PlanInput = z.infer<typeof PlanInput>;
 

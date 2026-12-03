@@ -1,12 +1,30 @@
-import type { TitleChoice } from '@replicut/ai';
+import type { StampChoice, TitleChoice } from '@replicut/ai';
 import {
   EditPlan,
   planDurationSec,
   segmentStarts,
   type ContentDNA,
+  type ReferenceTimeline,
   type StyleDNA,
   type TitleLook,
 } from '@replicut/schemas';
+import {
+  hasFollowCard,
+  hasRunningCaptions,
+  particleColour,
+  particleWindows,
+  referenceTitleFor,
+  stampColour,
+  titleStyleFrom,
+} from './director.js';
+
+/** What the reference timeline adds to the decoration (engine 5). */
+export interface Direction {
+  timeline?: ReferenceTimeline | null;
+  stamps?: StampChoice[];
+  /** Instagram handle for the follow card, without the @. */
+  handle?: string | null;
+}
 
 type Sfx = NonNullable<EditPlan['sfx']>[number];
 type Overlay = NonNullable<EditPlan['overlays']>[number];
@@ -56,10 +74,13 @@ function titleLook(style: StyleDNA): TitleLook {
  * Keyword titles without a model: in cues spread about 6 s apart, the longest word (4+ letters,
  * key phrases first), upper case.
  */
-export function ruleTitles(plan: EditPlan, keyPhrases: string[]): TitleChoice[] {
+export function ruleTitles(
+  plan: EditPlan,
+  keyPhrases: string[],
+  wanted = titleCountFor(planDurationSec(plan)),
+): TitleChoice[] {
   const keys = new Set(keyPhrases.flatMap((p) => p.toLowerCase().split(/\s+/)));
   const starts = segmentStarts(plan);
-  const wanted = titleCountFor(planDurationSec(plan));
   const candidates = plan.segments.flatMap((s, i) =>
     (s.caption?.cues ?? []).flatMap((c, k) => {
       const words = c.lines
@@ -94,13 +115,20 @@ export function decorate(
   style: StyleDNA,
   content: ContentDNA,
   choices: TitleChoice[],
+  direction: Direction = {},
 ): EditPlan {
+  const { timeline = null, stamps = [], handle = null } = direction;
   const starts = segmentStarts(plan);
   const total = planDurationSec(plan);
   const colour = titleColour(style);
   const look = titleLook(style);
   const overlays: Overlay[] = [];
   const covered = new Set<string>();
+  const cueAt = (id: string) => {
+    const [seg, cue] = id.split('.').map(Number) as [number, number];
+    const q = plan.segments[seg]?.caption?.cues?.[cue];
+    return q ? (starts[seg] ?? 0) + q.at : null;
+  };
   const sorted = choices
     .map((c) => {
       const [seg, cue] = c.id.split('.').map(Number) as [number, number];
@@ -109,34 +137,84 @@ export function decorate(
     })
     .filter((c) => c !== null)
     .sort((a, b) => a.at - b.at);
+  // Stamps first (rare, and they mark a key moment), then titles around them.
+  for (const st of stamps) {
+    const t = cueAt(st.id);
+    if (t === null || !timeline) continue;
+    const at = r3(t);
+    const until = r3(Math.min(at + 2, total - 0.05));
+    if (until - at < 0.8 || overlays.some((o) => at < o.until && o.at < until)) continue;
+    overlays.push({
+      type: 'stamp',
+      at,
+      until,
+      text: st.text.toUpperCase().slice(0, 14),
+      color: stampColour(timeline, st.ref),
+    });
+    covered.add(st.id);
+  }
+  let k = 0;
   for (const c of sorted) {
-    const prev = overlays.at(-1);
+    const text = overlays.filter((o) => o.type !== 'particles');
+    const prev = text.filter((o) => o.at <= c.at).at(-1);
     if (prev && c.at < prev.until + MIN_GAP_SEC - TITLE_SEC) continue;
     const at = r3(Math.max(c.at, prev ? prev.until + 0.05 : 0));
-    const until = r3(Math.min(at + TITLE_SEC, total - 0.05));
-    if (until - at < 0.8) continue;
+    const ref = timeline ? referenceTitleFor(timeline, c.ref, k) : undefined;
+    const styled = ref ? titleStyleFrom(ref, colour) : { look, color: colour };
+    // Typewriter titles need time to type and be read.
+    const length = styled.animation === 'typewriter' ? 2.2 : TITLE_SEC;
+    const until = r3(Math.min(at + length, total - 0.05));
+    if (until - at < 0.8 || text.some((o) => at < o.until && o.at < until)) continue;
     overlays.push({
       type: 'title',
       at,
       until,
       text: c.text.toUpperCase().slice(0, 14),
       ...(c.accent ? { accent: c.accent.toUpperCase().slice(0, 14) } : {}),
-      look,
-      color: colour,
+      ...styled,
     });
     covered.add(c.id);
+    k++;
   }
+  if (timeline) {
+    for (const [a, b] of particleWindows(timeline, total))
+      overlays.push({
+        type: 'particles',
+        at: r3(a),
+        until: r3(b),
+        color: particleColour(timeline),
+      });
+    // The follow card closes the Reel, as in the reference.
+    if (handle && hasFollowCard(timeline) && total > 6) {
+      const at = r3(Math.max(0, total - 3.2));
+      const until = r3(total - 0.05);
+      const clash = overlays.findIndex(
+        (o) => o.type !== 'particles' && o.until > at - 0.05 && o.at < until,
+      );
+      if (clash >= 0) overlays.splice(clash, 1);
+      overlays.push({ type: 'follow', at, until, handle });
+    }
+  }
+  overlays.sort((a, b) => a.at - b.at);
+  // Running captions only when the reference has them; otherwise the titles carry the text.
+  const dropCaptions = timeline !== null && !hasRunningCaptions(timeline);
 
   // Titles replace the captions while they are on screen: cues inside a title window go, cues
   // that straddle one are trimmed to the part outside it.
+  const onScreen = overlays.filter((o) => o.type !== 'particles');
   const segments = plan.segments.map((s, i) => {
+    if (dropCaptions && s.caption) {
+      const rest = { ...s };
+      delete rest.caption;
+      return rest;
+    }
     if (!s.caption?.cues) return s;
     const start = starts[i] ?? 0;
     const cues = s.caption.cues.flatMap((c, k) => {
       if (covered.has(`${i}.${k}`)) return [];
       let at = c.at;
       let until = c.until;
-      for (const o of overlays) {
+      for (const o of onScreen) {
         const oa = o.at - start - 0.05;
         const ou = o.until - start + 0.05;
         if (ou <= at || oa >= until) continue;
@@ -167,9 +245,15 @@ export function decorate(
 
   // Sound design.
   const sfx: Sfx[] = [];
-  overlays.forEach((o, k) =>
-    sfx.push({ at: o.at, kind: k === 0 && o.at < 4 ? 'boom' : 'pop', gainDb: -8 }),
-  );
+  onScreen.forEach((o, k) => {
+    if (o.type === 'stamp') sfx.push({ at: o.at + 0.2, kind: 'boom', gainDb: -6 });
+    else if (o.type === 'follow') {
+      sfx.push({ at: o.at, kind: 'whoosh', gainDb: -12 });
+      sfx.push({ at: o.at + (o.until - o.at) * 0.45, kind: 'click', gainDb: -8 });
+    } else if (o.type === 'title' && o.animation === 'typewriter')
+      sfx.push({ at: o.at, kind: 'typing', gainDb: -14 });
+    else sfx.push({ at: o.at, kind: k === 0 && o.at < 4 ? 'boom' : 'pop', gainDb: -8 });
+  });
   plan.segments.forEach((s, i) => {
     const start = starts[i] ?? 0;
     if (s.transitionOut && s.transitionOut.type !== 'cut' && starts[i + 1] !== undefined)
@@ -187,7 +271,7 @@ export function decorate(
       sfx.push({ at: (starts[i] ?? 0) + (cta.s - seg.in) / seg.speed, kind: 'ding', gainDb: -12 });
   }
   // At most one effect per 0.4 s; titles' hits win over whooshes and dings.
-  const rank = { boom: 0, pop: 0, riser: 1, ding: 1, whoosh: 2 } as const;
+  const rank = { boom: 0, pop: 0, typing: 0, click: 0, riser: 1, ding: 1, whoosh: 2 } as const;
   const spaced: Sfx[] = [];
   for (const x of [...sfx].sort((a, b) => rank[a.kind] - rank[b.kind] || a.at - b.at)) {
     if (x.at < total - 0.2 && spaced.every((y) => Math.abs(x.at - y.at) >= 0.4))

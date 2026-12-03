@@ -26,10 +26,10 @@
       "$ref": "#/$defs/Brand"
     },
     "overlays": {
-      "maxItems": 40,
+      "maxItems": 60,
       "type": "array",
       "items": {
-        "$ref": "#/$defs/TitleOverlay"
+        "$ref": "#/$defs/Overlay"
       }
     },
     "sfx": {
@@ -377,6 +377,22 @@
       ],
       "additionalProperties": false
     },
+    "Overlay": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/TitleOverlay"
+        },
+        {
+          "$ref": "#/$defs/StampOverlay"
+        },
+        {
+          "$ref": "#/$defs/ParticlesOverlay"
+        },
+        {
+          "$ref": "#/$defs/FollowOverlay"
+        }
+      ]
+    },
     "TitleOverlay": {
       "type": "object",
       "properties": {
@@ -413,6 +429,27 @@
         "color": {
           "type": "string",
           "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "animation": {
+          "type": "string",
+          "enum": [
+            "spring",
+            "typewriter",
+            "flicker"
+          ]
+        },
+        "position": {
+          "type": "string",
+          "enum": [
+            "upper",
+            "center",
+            "lower",
+            "bottom"
+          ]
+        },
+        "accentColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
         }
       },
       "required": [
@@ -422,6 +459,96 @@
         "text",
         "look",
         "color"
+      ],
+      "additionalProperties": false
+    },
+    "StampOverlay": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "stamp"
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0
+        },
+        "until": {
+          "type": "number",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        }
+      },
+      "required": [
+        "type",
+        "at",
+        "until",
+        "text",
+        "color"
+      ],
+      "additionalProperties": false
+    },
+    "ParticlesOverlay": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "particles"
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0
+        },
+        "until": {
+          "type": "number",
+          "minimum": 0
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        }
+      },
+      "required": [
+        "type",
+        "at",
+        "until",
+        "color"
+      ],
+      "additionalProperties": false
+    },
+    "FollowOverlay": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "follow"
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0
+        },
+        "until": {
+          "type": "number",
+          "minimum": 0
+        },
+        "handle": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._]{1,30}$"
+        }
+      },
+      "required": [
+        "type",
+        "at",
+        "until",
+        "handle"
       ],
       "additionalProperties": false
     },
@@ -439,7 +566,9 @@
             "pop",
             "ding",
             "riser",
-            "boom"
+            "boom",
+            "click",
+            "typing"
           ]
         },
         "gainDb": {

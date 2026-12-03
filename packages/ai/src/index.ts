@@ -27,5 +27,6 @@ export {
   applyCaptionText,
   writeCaptions,
   type CaptionScript,
+  type StampChoice,
   type TitleChoice,
 } from './plan.js';

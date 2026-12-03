@@ -41,8 +41,12 @@ export const api = {
       attestation: true,
     }),
   completeUpload: (assetId: string) => post<AssetDto>(`/assets/${assetId}/complete`),
-  createProject: (referenceAssetId: string, sourceAssetId: string) =>
-    post<ProjectDto>('/projects', { referenceAssetId, sourceAssetId }),
+  createProject: (referenceAssetId: string, sourceAssetId: string, instagramHandle?: string) =>
+    post<ProjectDto>('/projects', {
+      referenceAssetId,
+      sourceAssetId,
+      ...(instagramHandle ? { instagramHandle } : {}),
+    }),
   createGeneration: (projectId: string) =>
     post<GenerationDto>(`/projects/${projectId}/generations`),
   getGeneration: (id: string) => call<GenerationDto>(`/generations/${id}`),

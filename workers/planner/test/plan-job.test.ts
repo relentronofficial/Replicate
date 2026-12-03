@@ -51,7 +51,7 @@ describe('plan with a model', () => {
     expect(lines.every((l) => l.endsWith('!'))).toBe(true);
     // A boom lands with the hook title.
     expect(plan.sfx).toEqual(expect.arrayContaining([{ at: cue.at, kind: 'boom', gainDb: -8 }]));
-    expect(result.aiCalls.map((c) => [c.promptRef, c.ok])).toEqual([['edit-captions@2', true]]);
+    expect(result.aiCalls.map((c) => [c.promptRef, c.ok])).toEqual([['edit-captions@3', true]]);
   });
 
   it('retries a reply that drops cues, then keeps the recognised words', async () => {

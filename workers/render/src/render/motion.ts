@@ -25,10 +25,41 @@ export function remotionBundle(): Promise<string> {
 /** Chromium for Remotion: REMOTION_BROWSER when set (local/sandbox), else Remotion's own. */
 const browserExecutable = () => process.env['REMOTION_BROWSER'] || null;
 
+/** The Remotion composition and props for an overlay (technique library, engine 2). */
+export function compositionFor(
+  o: Overlay,
+  k: number,
+): { id: string; props: Record<string, unknown> } {
+  const durationSec = o.until - o.at;
+  switch (o.type) {
+    case 'title':
+      return {
+        id: 'Title',
+        props: {
+          text: o.text,
+          ...(o.accent ? { accent: o.accent } : {}),
+          look: o.look,
+          color: o.color,
+          durationSec,
+          variant: k,
+          ...(o.animation ? { animation: o.animation } : {}),
+          ...(o.position ? { position: o.position } : {}),
+          ...(o.accentColor ? { accentColor: o.accentColor } : {}),
+        },
+      };
+    case 'stamp':
+      return { id: 'Stamp', props: { text: o.text, color: o.color, durationSec } };
+    case 'particles':
+      return { id: 'Particles', props: { color: o.color, durationSec } };
+    case 'follow':
+      return { id: 'Follow', props: { handle: o.handle, durationSec } };
+  }
+}
+
 /**
- * Renders each title overlay as a transparent ProRes 4444 clip (only the frames it is on screen,
- * so motion graphics cost seconds, not a full-length Chromium render). Returns the clip paths,
- * in the order of `overlays`.
+ * Renders each overlay as a transparent ProRes 4444 clip (only the frames it is on screen, so
+ * motion graphics cost seconds, not a full-length Chromium render). Returns the clip paths, in
+ * the order of `overlays`.
  */
 export async function renderTitles(overlays: Overlay[], dir: string): Promise<string[]> {
   if (overlays.length === 0) return [];
@@ -43,17 +74,10 @@ export async function renderTitles(overlays: Overlay[], dir: string): Promise<st
   });
   try {
     for (const [k, o] of overlays.entries()) {
-      const inputProps = {
-        text: o.text,
-        ...(o.accent ? { accent: o.accent } : {}),
-        look: o.look,
-        color: o.color,
-        durationSec: o.until - o.at,
-        variant: k,
-      };
+      const { id, props: inputProps } = compositionFor(o, k);
       const composition = await selectComposition({
         serveUrl,
-        id: 'Title',
+        id,
         inputProps,
         puppeteerInstance: browser,
       });

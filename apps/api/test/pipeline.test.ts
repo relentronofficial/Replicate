@@ -317,6 +317,6 @@ describe('analyze -> plan -> render', () => {
     expect(dna?.judged).toBe(true);
     expect(dna?.data.music !== 'unknown' && dna?.data.music.mood).toBe('upbeat');
     const calls = await handle.db.select().from(aiCalls).where(eq(aiCalls.generationId, gen.id));
-    expect(calls.map((c) => c.promptRef).sort()).toEqual(['edit-captions@2', 'style-judge@2']);
+    expect(calls.map((c) => c.promptRef).sort()).toEqual(['edit-captions@3', 'style-judge@2']);
   }, 240_000);
 });

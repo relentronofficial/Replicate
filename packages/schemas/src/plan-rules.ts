@@ -76,17 +76,28 @@ export function validatePlan(plan: EditPlan, ctx: { sourceDurationSec: number })
     if (o.until <= o.at) errors.push(`${where}: until (${o.until}) must be after at (${o.at})`);
     if (o.at >= total)
       errors.push(`${where}: at ${o.at} s is after the Reel ends (${total.toFixed(2)} s)`);
-    if (o.until - o.at > 4)
-      errors.push(`${where}: shown ${(o.until - o.at).toFixed(2)} s; keep titles to 4 s`);
-    for (const line of [o.text, o.accent ?? '']) {
+    // Particles may run for a whole section; text and cards are short.
+    const maxSec = o.type === 'particles' ? 12 : o.type === 'follow' ? 5 : 4;
+    if (o.until - o.at > maxSec)
+      errors.push(
+        `${where}: shown ${(o.until - o.at).toFixed(2)} s; keep ${o.type} to ${maxSec} s`,
+      );
+    const lines =
+      o.type === 'title' ? [o.text, o.accent ?? ''] : o.type === 'stamp' ? [o.text] : [];
+    for (const line of lines) {
       if (graphemes(line) > PLAN_LIMITS.maxTitleChars)
         errors.push(
           `${where}: "${line}" has ${graphemes(line)} characters; keep titles to ${PLAN_LIMITS.maxTitleChars}`,
         );
     }
-    const prev = plan.overlays?.[k - 1];
-    if (prev && o.at < prev.until - 0.01)
-      errors.push(`${where}: starts at ${o.at} s, before overlay ${k - 1} ends`);
+    // Text and cards never overlap each other (particles can run under them).
+    if (o.type !== 'particles') {
+      const clash = plan.overlays?.findIndex(
+        (p, j) => j < k && p.type !== 'particles' && o.at < p.until - 0.01 && p.at < o.until - 0.01,
+      );
+      if (clash !== undefined && clash >= 0)
+        errors.push(`${where}: overlaps overlay ${clash} (${o.at}-${o.until} s)`);
+    }
   });
   plan.sfx?.forEach((x, k) => {
     if (x.at >= total)

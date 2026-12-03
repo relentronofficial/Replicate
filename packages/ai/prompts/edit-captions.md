@@ -1,6 +1,6 @@
 ---
 id: edit-captions
-version: 2
+version: 3
 role: reasoning
 ---
 
@@ -15,16 +15,23 @@ Each caption cue has an id and the recognised words, with " / " between lines. F
 - `highlight`: up to 3 words from your lines worth emphasising (numbers, key nouns, the punchline), copied exactly. Prefer these key phrases: {{keyPhrases}}.
 - Return every id, in order.
 
-Keyword titles: pick about {{titleCount}} moments for a huge animated title over the speaker, the way pro Reels flash "LEADS" or "CUSTOMER DATA" when the word is said.
+You are recreating the edit of a reference Reel on this new speech. These are the text and graphic events a professional editor put in the reference (number, time, share of the video, technique, its text, what triggered it):
+{{reference}}
+
+Keyword titles: pick about {{titleCount}} moments for a huge animated title over the speaker, the way the reference flashes its keyword titles when the word is said.
 
 - Choose the strongest concrete idea words: the topic, a number, a tool or brand name, a result. Not filler, not verbs like "panna".
-- `id` is the cue in which the word is spoken; `text` is 1 or 2 words, in English or Tanglish in Latin letters, at most 14 characters, UPPER CASE. `accent` is an optional short second line that completes it (e.g. text "CUSTOMER", accent "DATA").
-- Spread them over the whole video, at least 2 cues apart; put one in the first cues (the hook).
+- `id` is the cue in which the word is spoken; `text` is 1 or 2 words, in English or Tanglish in Latin letters, at most 14 characters, UPPER CASE. `accent` is an optional short second line that completes it (e.g. text "CUSTOMER", accent "DATA"); use one when the reference title it recreates has two lines.
+- `ref`: the number of the reference title that plays the same role (same kind of moment, similar point in the story). Its look and motion are copied.
+- Spread them over the whole video like the reference does, at least 2 cues apart; put one in the first cues (the hook).
+
+Stamps: for each stamp in the reference (e.g. "DISCLAIMER"), pick the cue in this speech that plays the same role (a warning, a caveat, a bold claim, a key rule) and a 1-2 word UPPER CASE stamp text in English (at most 14 characters), with `ref` its number. Leave `stamps` empty when the reference has none or nothing in this speech fits.
+
 - Reply with JSON only, matching this JSON Schema:
 {{schema}}
 
 Example reply:
-{"cues":[{"id":"0.0","lines":["Business start"],"highlight":["Business"]},{"id":"0.1","lines":["panna poringala?"],"highlight":[]}],"titles":[{"id":"0.0","text":"BUSINESS"}]}
+{"cues":[{"id":"0.0","lines":["Business start"],"highlight":["Business"]},{"id":"0.1","lines":["panna poringala?"],"highlight":[]}],"titles":[{"id":"0.0","text":"BUSINESS","ref":0}],"stamps":[]}
 
 ## User
 

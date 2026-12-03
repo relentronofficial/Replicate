@@ -19,7 +19,7 @@ describe('keyword titles and sound design', () => {
     overlays.forEach((o, k) => {
       expect(o.until - o.at).toBeGreaterThanOrEqual(0.8);
       if (k > 0) expect(o.at - overlays[k - 1]!.until).toBeGreaterThanOrEqual(0.05);
-      expect(o.text).toBe(o.text.toUpperCase());
+      expect(o.type === 'title' && o.text).toBe(o.type === 'title' && o.text.toUpperCase());
     });
     // A pop or boom on every title, and effects never closer than 0.4 s.
     const sfx = plan.sfx ?? [];
@@ -41,7 +41,7 @@ describe('keyword titles and sound design', () => {
       { id: '0.0', text: 'TWO' },
       { id: '99.0', text: 'NOPE' },
     ]);
-    expect(plan.overlays?.map((o) => o.text)).toEqual(['ONE']);
+    expect(plan.overlays?.map((o) => o.type === 'title' && o.text)).toEqual(['ONE']);
   });
 
   it('colours titles with the reference highlight, else its most vivid colour', () => {

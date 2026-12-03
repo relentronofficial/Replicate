@@ -106,6 +106,40 @@ class TitleOverlay(BaseModel):
     accent: Annotated[str | None, Field(max_length=24, min_length=1)] = None
     look: Literal["glow", "gradient", "box"]
     color: Annotated[str, Field(pattern="^#[0-9a-fA-F]{6}$")]
+    animation: Literal["spring", "typewriter", "flicker"] | None = None
+    position: Literal["upper", "center", "lower", "bottom"] | None = None
+    accentColor: Annotated[str | None, Field(pattern="^#[0-9a-fA-F]{6}$")] = None
+
+
+class StampOverlay(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["stamp"]
+    at: Annotated[float, Field(ge=0.0)]
+    until: Annotated[float, Field(ge=0.0)]
+    text: Annotated[str, Field(max_length=24, min_length=1)]
+    color: Annotated[str, Field(pattern="^#[0-9a-fA-F]{6}$")]
+
+
+class ParticlesOverlay(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["particles"]
+    at: Annotated[float, Field(ge=0.0)]
+    until: Annotated[float, Field(ge=0.0)]
+    color: Annotated[str, Field(pattern="^#[0-9a-fA-F]{6}$")]
+
+
+class FollowOverlay(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["follow"]
+    at: Annotated[float, Field(ge=0.0)]
+    until: Annotated[float, Field(ge=0.0)]
+    handle: Annotated[str, Field(pattern="^[A-Za-z0-9._]{1,30}$")]
 
 
 class SfxCue(BaseModel):
@@ -113,7 +147,7 @@ class SfxCue(BaseModel):
         extra="forbid",
     )
     at: Annotated[float, Field(ge=0.0)]
-    kind: Literal["whoosh", "pop", "ding", "riser", "boom"]
+    kind: Literal["whoosh", "pop", "ding", "riser", "boom", "click", "typing"]
     gainDb: Annotated[float, Field(ge=-40.0, le=0.0)]
 
 
@@ -145,6 +179,10 @@ class Transition(BaseModel):
     dur: Annotated[float, Field(gt=0.0, le=2.0)]
 
 
+class Overlay(RootModel[TitleOverlay | StampOverlay | ParticlesOverlay | FollowOverlay]):
+    root: TitleOverlay | StampOverlay | ParticlesOverlay | FollowOverlay
+
+
 class Segment(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -169,5 +207,5 @@ class EditPlan(BaseModel):
     color: PlanColor | None = None
     music: PlanMusic | None = None
     brand: Brand | None = None
-    overlays: Annotated[list[TitleOverlay] | None, Field(max_length=40)] = None
+    overlays: Annotated[list[Overlay] | None, Field(max_length=60)] = None
     sfx: Annotated[list[SfxCue] | None, Field(max_length=120)] = None

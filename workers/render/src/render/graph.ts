@@ -53,6 +53,10 @@ export const SFX: Record<SfxKind, string> = {
   riser:
     'anoisesrc=d=1.1:c=white:a=0.5:r=48000,bandpass=f=2500:width_type=o:w=2,' +
     'afade=t=in:d=1.0:curve=qsin,afade=t=out:st=1.0:d=0.1',
+  // A button tap.
+  click: 'anoisesrc=d=0.05:c=white:a=0.9:r=48000,highpass=f=2500,afade=t=out:d=0.05:curve=exp',
+  // Keyboard clatter under a typewriter title: a key every 75 ms for 0.8 s.
+  typing: "aevalsrc='(random(0)*2-1)*0.7*exp(-mod(t,0.075)*110)':s=48000:d=0.8,highpass=f=1800",
 };
 
 type Segment = EditPlan['segments'][number];

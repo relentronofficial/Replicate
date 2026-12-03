@@ -295,6 +295,7 @@ export function planStage(deps: StageDeps): StageHooks {
           ? null
           : deps.storage.internalReadUrl(fromGsUri(ctx.referenceAsset.gcsPath)),
         referenceTimeline: style.timeline ?? null,
+        instagramHandle: ctx.project.instagramHandle ?? null,
       };
       return { input };
     },

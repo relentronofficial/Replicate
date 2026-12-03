@@ -28,12 +28,26 @@ export const CaptionText = z.object({
         id: z.string().min(1),
         text: z.string().min(1).max(14),
         accent: z.string().min(1).max(14).optional(),
+        /** Number of the reference event this title recreates (its look and motion are copied). */
+        ref: z.number().int().nonnegative().optional(),
       }),
     )
     .max(20)
     .default([]),
+  /** Stamps recreating the reference's stamps, on the cue that plays the same role. */
+  stamps: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        text: z.string().min(1).max(14),
+        ref: z.number().int().nonnegative().optional(),
+      }),
+    )
+    .max(6)
+    .default([]),
 });
 export type TitleChoice = CaptionText['titles'][number];
+export type StampChoice = CaptionText['stamps'][number];
 export type CaptionText = z.infer<typeof CaptionText>;
 
 interface CueRef {
@@ -105,9 +119,11 @@ export async function writeCaptions(
   sourceDurationSec: number,
   keyPhrases: string[],
   titleCount = 0,
-): Promise<{ plan: EditPlan; titles: TitleChoice[] }> {
+  /** The reference's text and graphic events, one per line (see referenceBrief). */
+  reference = '(no reference timeline)',
+): Promise<{ plan: EditPlan; titles: TitleChoice[]; stamps: StampChoice[] }> {
   const refs = cueRefs(plan);
-  if (refs.length === 0) return { plan, titles: [] };
+  if (refs.length === 0) return { plan, titles: [], stamps: [] };
   const { data } = await ai.run({
     promptId: 'edit-captions',
     schema: CaptionText,
@@ -117,14 +133,17 @@ export async function writeCaptions(
       keyPhrases: keyPhrases.join(', ') || '(none)',
       cues: refs.map((r) => `${r.id}: ${r.text}`).join('\n'),
       titleCount: String(titleCount),
+      reference,
     },
     validate: (text) => {
       const ids = new Set(text.cues.map((c) => c.id));
       const missing = refs.filter((r) => !ids.has(r.id)).map((r) => r.id);
       const errors = missing.length ? [`missing cues: ${missing.join(', ')}`] : [];
-      const unknown = text.titles.filter((t) => !refs.some((r) => r.id === t.id));
+      const unknown = [...text.titles, ...text.stamps].filter(
+        (t) => !refs.some((r) => r.id === t.id),
+      );
       if (unknown.length)
-        errors.push(`titles name unknown cues: ${unknown.map((t) => t.id).join(', ')}`);
+        errors.push(`titles or stamps name unknown cues: ${unknown.map((t) => t.id).join(', ')}`);
       try {
         return [...errors, ...validatePlan(applyCaptionText(plan, text), { sourceDurationSec })];
       } catch (err) {
@@ -133,5 +152,5 @@ export async function writeCaptions(
     },
     temperature: 0.2,
   });
-  return { plan: applyCaptionText(plan, data), titles: data.titles };
+  return { plan: applyCaptionText(plan, data), titles: data.titles, stamps: data.stamps };
 }
