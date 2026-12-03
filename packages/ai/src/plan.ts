@@ -69,8 +69,21 @@ export const CaptionText = z.object({
     )
     .max(3)
     .default([]),
+  /** B-roll cutaways recreating the reference's: the cue they cover and the image to show. */
+  broll: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        /** The image: a concrete scene that shows what is said, no text, brands or real people. */
+        scene: z.string().min(3).max(200),
+        ref: z.number().int().nonnegative().optional(),
+      }),
+    )
+    .max(4)
+    .default([]),
 });
 export type BackgroundChoice = CaptionText['backgrounds'][number];
+export type BrollChoice = CaptionText['broll'][number];
 export type TitleChoice = CaptionText['titles'][number];
 export type StampChoice = CaptionText['stamps'][number];
 export type StickerChoice = CaptionText['stickers'][number];
@@ -153,9 +166,11 @@ export async function writeCaptions(
   stamps: StampChoice[];
   stickers: StickerChoice[];
   backgrounds: BackgroundChoice[];
+  broll: BrollChoice[];
 }> {
   const refs = cueRefs(plan);
-  if (refs.length === 0) return { plan, titles: [], stamps: [], stickers: [], backgrounds: [] };
+  if (refs.length === 0)
+    return { plan, titles: [], stamps: [], stickers: [], backgrounds: [], broll: [] };
   const { data } = await ai.run({
     promptId: 'edit-captions',
     schema: CaptionText,
@@ -176,6 +191,7 @@ export async function writeCaptions(
         ...text.stamps,
         ...text.stickers,
         ...text.backgrounds,
+        ...text.broll,
       ].filter((t) => !refs.some((r) => r.id === t.id));
       if (unknown.length)
         errors.push(`titles or stamps name unknown cues: ${unknown.map((t) => t.id).join(', ')}`);
@@ -193,5 +209,6 @@ export async function writeCaptions(
     stamps: data.stamps,
     stickers: data.stickers,
     backgrounds: data.backgrounds,
+    broll: data.broll,
   };
 }

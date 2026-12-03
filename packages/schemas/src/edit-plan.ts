@@ -215,6 +215,21 @@ export const BackgroundSwap = z
   .meta({ id: 'BackgroundSwap' });
 export type BackgroundSwap = z.infer<typeof BackgroundSwap>;
 
+/**
+ * B-roll cutaway: from `at` to `until` seconds of the output a generated full-frame image covers
+ * the speaker while their voice carries on.
+ */
+export const BrollCut = z
+  .strictObject({
+    at: Seconds,
+    until: Seconds,
+    /** Id of a generated 9:16 image in the plan job's assets. */
+    assetId: z.string().regex(/^[a-z0-9-]{1,40}$/),
+    motion: z.enum(['still', 'push', 'drift']),
+  })
+  .meta({ id: 'BrollCut' });
+export type BrollCut = z.infer<typeof BrollCut>;
+
 /** Sound effects, synthesised by the renderer (no third-party audio). */
 export const SfxKind = z.enum(['whoosh', 'pop', 'ding', 'riser', 'boom', 'click', 'typing']);
 export type SfxKind = z.infer<typeof SfxKind>;
@@ -238,6 +253,7 @@ export const EditPlan = z
     brand: Brand.optional(),
     overlays: z.array(Overlay).max(60).optional(),
     backgrounds: z.array(BackgroundSwap).max(6).optional(),
+    broll: z.array(BrollCut).max(8).optional(),
     sfx: z.array(SfxCue).max(120).optional(),
   })
   .meta({ title: 'EditPlan' });

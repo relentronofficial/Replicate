@@ -43,15 +43,18 @@ export async function runRender(input: RenderInput, report: Report): Promise<Ren
       backdrops: {} as Record<string, string>,
     };
     await download(input.sourceUrl, files.source);
-    if (input.matteUrl && files.matte) {
-      await download(input.matteUrl, files.matte);
-      for (const b of input.editPlan.backgrounds ?? []) {
-        const url = input.assetUrls[b.assetId];
-        if (!url) continue;
-        const path = join(dir, `${b.assetId}.png`);
-        await download(url, path);
-        files.backdrops[b.assetId] = path;
-      }
+    if (input.matteUrl && files.matte) await download(input.matteUrl, files.matte);
+    // Backdrops (only useful with the matte) and B-roll images.
+    const plates = [
+      ...(files.matte ? (input.editPlan.backgrounds ?? []) : []),
+      ...(input.editPlan.broll ?? []),
+    ];
+    for (const b of plates) {
+      const url = input.assetUrls[b.assetId];
+      if (!url) continue;
+      const path = join(dir, `${b.assetId}.png`);
+      await download(url, path);
+      files.backdrops[b.assetId] = path;
     }
     if (input.lutUrl && files.lut) await download(input.lutUrl, files.lut);
     if (input.musicUrl && files.music) await download(input.musicUrl, files.music);

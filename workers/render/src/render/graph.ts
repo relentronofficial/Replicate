@@ -43,6 +43,31 @@ export interface GraphInputs {
    */
   matteInput?: number | null;
   backgrounds?: { input: number; at: number; until: number; motion: 'still' | 'push' | 'drift' }[];
+  /** B-roll cutaways: full-frame image input, output window and camera move. */
+  broll?: { input: number; at: number; until: number; motion: 'still' | 'push' | 'drift' }[];
+}
+
+/** A still image input as a moving 1080x1920 clip that starts at `at` seconds of the output. */
+function plate(
+  input: number,
+  at: number,
+  until: number,
+  motion: 'still' | 'push' | 'drift',
+  label: string,
+): string {
+  const len = r3(until - at);
+  return [
+    `[${input}:v]fps=${OUT.fps}`,
+    `trim=duration=${len}`,
+    'setpts=PTS-STARTPTS',
+    `scale=${OUT.w}:${OUT.h}:force_original_aspect_ratio=increase:flags=lanczos`,
+    `crop=${OUT.w}:${OUT.h}`,
+    'setsar=1',
+    ...backdropMotion(motion, len),
+    'setsar=1',
+    `setpts=PTS+${r3(at)}/TB`,
+    `format=yuv420p[${label}]`,
+  ].join(',');
 }
 
 /** Effects that move the picture, applied to the matte too so it stays on the speaker. */
@@ -297,20 +322,8 @@ export function buildGraph(inp: GraphInputs): { graph: string; video: string; au
     );
     let base = 'vbase';
     swaps.forEach((b, k) => {
-      const len = r3(b.until - b.at);
       parts.push(
-        [
-          `[${b.input}:v]fps=${OUT.fps}`,
-          `trim=duration=${len}`,
-          'setpts=PTS-STARTPTS',
-          `scale=${OUT.w}:${OUT.h}:force_original_aspect_ratio=increase:flags=lanczos`,
-          `crop=${OUT.w}:${OUT.h}`,
-          'setsar=1',
-          ...backdropMotion(b.motion, len),
-          'setsar=1',
-          `setpts=PTS+${r3(b.at)}/TB`,
-          `format=yuv420p[bg${k}]`,
-        ].join(',') +
+        plate(b.input, b.at, b.until, b.motion, `bg${k}`) +
           `;[fg${k}]trim=start=${r3(b.at)}:end=${r3(b.until)}[fgw${k}]` +
           `;[bg${k}][fgw${k}]overlay=0:0:format=auto[swap${k}]` +
           `;[${base}][swap${k}]overlay=0:0:eof_action=pass:enable='between(t,${r3(b.at)},${r3(b.until)})'[vb${k}]`,
@@ -319,6 +332,14 @@ export function buildGraph(inp: GraphInputs): { graph: string; video: string; au
     });
     video = base;
   }
+  // B-roll cutaways cover the frame (the voice carries on underneath).
+  (inp.broll ?? []).forEach((b, k) => {
+    parts.push(
+      plate(b.input, b.at, b.until, b.motion, `br${k}`) +
+        `;[${video}][br${k}]overlay=0:0:eof_action=pass:enable='between(t,${r3(b.at)},${r3(b.until)})'[vr${k}]`,
+    );
+    video = `vr${k}`;
+  });
 
   if (inp.lutPath && plan.color) {
     parts.push(

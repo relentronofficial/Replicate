@@ -75,7 +75,7 @@ export interface RenderFiles {
   output: string;
   /** Subject matte of the source (engine 3), when the plan replaces backgrounds. */
   matte?: string | null;
-  /** Downloaded backdrop images by asset id. */
+  /** Downloaded backdrop and B-roll images by asset id. */
   backdrops?: Record<string, string>;
 }
 
@@ -128,27 +128,36 @@ export async function render(
   const titles = overlays.map((o, k) => ({ input: firstTitle + k, at: o.at, until: o.until }));
   // Background replacement needs the matte and every backdrop; otherwise the source stays as shot.
   const swaps = (plan.backgrounds ?? []).filter((b) => files.backdrops?.[b.assetId]);
+  const cutaways = (plan.broll ?? []).filter((b) => files.backdrops?.[b.assetId]);
+  // Every input so far is a plain `-i path` pair.
+  let next = inputs.length / 2;
+  const still = (b: { at: number; until: number; assetId: string }) => {
+    inputs.push(
+      '-loop',
+      '1',
+      '-framerate',
+      String(OUT.fps),
+      '-t',
+      String(Math.ceil(b.until - b.at + 1)),
+      '-i',
+      files.backdrops?.[b.assetId] ?? '',
+    );
+    return next++;
+  };
   let matteInput: number | null = null;
   const backgrounds: NonNullable<Parameters<typeof buildGraph>[0]['backgrounds']> = [];
   if (files.matte && swaps.length) {
-    // Every input so far is a plain `-i path` pair.
-    let next = inputs.length / 2;
     matteInput = next++;
     inputs.push('-i', files.matte);
-    for (const b of swaps) {
-      backgrounds.push({ input: next++, at: b.at, until: b.until, motion: b.motion });
-      inputs.push(
-        '-loop',
-        '1',
-        '-framerate',
-        String(OUT.fps),
-        '-t',
-        String(Math.ceil(b.until - b.at + 1)),
-        '-i',
-        files.backdrops?.[b.assetId] ?? '',
-      );
-    }
+    for (const b of swaps)
+      backgrounds.push({ input: still(b), at: b.at, until: b.until, motion: b.motion });
   }
+  const broll = cutaways.map((b) => ({
+    input: still(b),
+    at: b.at,
+    until: b.until,
+    motion: b.motion,
+  }));
   const { graph, video, audio } = buildGraph({
     plan,
     source,
@@ -160,6 +169,7 @@ export async function render(
     titles,
     matteInput,
     backgrounds,
+    broll,
   });
   const totalUs = planDurationSec(plan) * 1e6;
   const fontconfig = await isolatedFontconfig(dirname(files.output));

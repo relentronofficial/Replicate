@@ -1,6 +1,6 @@
 ---
 id: edit-captions
-version: 5
+version: 6
 role: reasoning
 ---
 
@@ -31,11 +31,13 @@ Stickers: for each sticker, 3D illustration or icon in the reference (up to 4), 
 
 Backgrounds: for each background replacement in the reference (the speaker cut out and placed over a new backdrop, up to 3), pick the cue in this speech where it starts, with `ref` its number, and a `scene`: one sentence describing a backdrop that fits _this speech's_ topic in the same spirit and colours as the reference's (e.g. "a dark purple studio with soft neon grid lines and bokeh", "a modern office with large windows at golden hour, softly blurred"). Places and abstract scenes only: no people, no text, no logos. Leave `backgrounds` empty when the reference has none.
 
+B-roll: for each B-roll image or full-screen graphic in the reference (up to 4), pick the cue in this speech where a cutaway helps the viewer see what is said, with `ref` its number, and a `scene`: one sentence describing a striking, concrete image of _this speech's_ point at that moment (e.g. "close-up of a phone screen full of new customer notifications, shallow depth of field", "an overflowing sales funnel made of glass on a desk, cinematic light"). No text, no brand names or logos, no recognisable people. Leave `broll` empty when the reference has none.
+
 - Reply with JSON only, matching this JSON Schema:
 {{schema}}
 
 Example reply:
-{"cues":[{"id":"0.0","lines":["Business start"],"highlight":["Business"]},{"id":"0.1","lines":["panna poringala?"],"highlight":[]}],"titles":[{"id":"0.0","text":"BUSINESS","ref":0}],"stamps":[],"stickers":[],"backgrounds":[]}
+{"cues":[{"id":"0.0","lines":["Business start"],"highlight":["Business"]},{"id":"0.1","lines":["panna poringala?"],"highlight":[]}],"titles":[{"id":"0.0","text":"BUSINESS","ref":0}],"stamps":[],"stickers":[],"backgrounds":[],"broll":[]}
 
 ## User
 

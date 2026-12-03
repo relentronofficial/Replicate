@@ -30,6 +30,8 @@ export interface Direction {
   stickers?: { id: string; assetId: string; ref?: number | undefined }[];
   /** Generated backdrops: the cue where each starts (or share of the video), asset id, reference event. */
   backgrounds?: { id?: string; share?: number; assetId: string; ref?: number | undefined }[];
+  /** Generated B-roll cutaways: the cue they cover, asset id and the reference event. */
+  broll?: { id: string; assetId: string; ref?: number | undefined }[];
 }
 
 type Sfx = NonNullable<EditPlan['sfx']>[number];
@@ -129,6 +131,7 @@ export function decorate(
     handle = null,
     stickers = [],
     backgrounds: backdrops = [],
+    broll: cutaways = [],
   } = direction;
   const starts = segmentStarts(plan);
   const total = planDurationSec(plan);
@@ -236,6 +239,34 @@ export function decorate(
       if (until - at >= 1.5) backgrounds.push({ at, until, assetId: b.assetId, motion });
     });
   }
+  // B-roll cutaways: as long as the reference's (1.2-3 s), never two at once, never over the hook.
+  const broll: NonNullable<EditPlan['broll']> = [];
+  if (timeline) {
+    const placed = cutaways
+      .map((b) => ({ ...b, at: cueAt(b.id) }))
+      .filter((b): b is typeof b & { at: number } => b.at !== null && b.at >= 1.5)
+      .sort((a, b) => a.at - b.at);
+    for (const b of placed) {
+      const ref = b.ref !== undefined ? timeline.events[b.ref] : undefined;
+      const length = Math.min(3, Math.max(1.2, ref ? ref.until - ref.at : 2));
+      const at = r3(b.at);
+      const until = r3(Math.min(at + length, total - 0.05));
+      const prev = broll.at(-1);
+      if (until - at < 0.8 || (prev && at < prev.until + 1)) continue;
+      broll.push({
+        at,
+        until,
+        assetId: b.assetId,
+        motion: backgroundStyleFrom(timeline, ref, total).motion,
+      });
+    }
+    // Stickers do not float over a cutaway.
+    for (let i = overlays.length - 1; i >= 0; i--) {
+      const o = overlays[i];
+      if (o?.type === 'sticker' && broll.some((b) => o.at < b.until && b.at < o.until))
+        overlays.splice(i, 1);
+    }
+  }
   // Running captions only when the reference has them; otherwise the titles carry the text.
   const dropCaptions = timeline !== null && !hasRunningCaptions(timeline);
 
@@ -286,7 +317,7 @@ export function decorate(
 
   // Sound design.
   const sfx: Sfx[] = [];
-  for (const b of backgrounds) sfx.push({ at: b.at, kind: 'whoosh', gainDb: -12 });
+  for (const b of [...backgrounds, ...broll]) sfx.push({ at: b.at, kind: 'whoosh', gainDb: -12 });
   for (const o of overlays)
     if (o.type === 'sticker')
       sfx.push({ at: o.at, kind: o.animation === 'drop' ? 'whoosh' : 'pop', gainDb: -10 });
@@ -329,6 +360,7 @@ export function decorate(
     segments,
     ...(overlays.length ? { overlays } : {}),
     ...(backgrounds.length ? { backgrounds } : {}),
+    ...(broll.length ? { broll } : {}),
     ...(spaced.length ? { sfx: spaced } : {}),
   });
 }

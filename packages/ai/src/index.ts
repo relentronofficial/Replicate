@@ -30,5 +30,6 @@ export {
   type StampChoice,
   type StickerChoice,
   type BackgroundChoice,
+  type BrollChoice,
   type TitleChoice,
 } from './plan.js';

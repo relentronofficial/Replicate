@@ -66,6 +66,7 @@ export function planTechniques(plan: EditPlan): Set<Technique> {
     if (o.type === 'sticker') add('sticker', 'illustration3d', 'iconPop', 'emoji');
   }
   if (plan.backgrounds?.length) add('backgroundReplace', 'subjectCutout');
+  if (plan.broll?.length) add('brollImage', 'fullscreenGraphic');
   if (plan.color) add('colorShift');
   if (plan.sfx?.length) add('sfx');
   if (plan.music) add('musicChange');

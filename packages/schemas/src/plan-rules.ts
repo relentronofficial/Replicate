@@ -112,6 +112,16 @@ export function validatePlan(plan: EditPlan, ctx: { sourceDurationSec: number })
     if (prev && b.at < prev.until - 0.01)
       errors.push(`${where}: starts at ${b.at} s, before background ${k - 1} ends`);
   });
+  plan.broll?.forEach((b, k) => {
+    const where = `broll.${k}`;
+    if (b.until - b.at < 0.8 || b.until - b.at > 4)
+      errors.push(`${where}: shown ${(b.until - b.at).toFixed(2)} s; keep B-roll to 0.8-4 s`);
+    if (b.at >= total)
+      errors.push(`${where}: at ${b.at} s is after the Reel ends (${total.toFixed(2)} s)`);
+    const prev = plan.broll?.[k - 1];
+    if (prev && b.at < prev.until - 0.01)
+      errors.push(`${where}: starts at ${b.at} s, before B-roll ${k - 1} ends`);
+  });
   plan.sfx?.forEach((x, k) => {
     if (x.at >= total)
       errors.push(`sfx.${k}: at ${x.at} s is after the Reel ends (${total.toFixed(2)} s)`);

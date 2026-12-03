@@ -51,7 +51,7 @@ describe('plan with a model', () => {
     expect(lines.every((l) => l.endsWith('!'))).toBe(true);
     // A boom lands with the hook title.
     expect(plan.sfx).toEqual(expect.arrayContaining([{ at: cue.at, kind: 'boom', gainDb: -8 }]));
-    expect(result.aiCalls.map((c) => [c.promptRef, c.ok])).toEqual([['edit-captions@5', true]]);
+    expect(result.aiCalls.map((c) => [c.promptRef, c.ok])).toEqual([['edit-captions@6', true]]);
   });
 
   it('draws the stickers the director picks and ships them with the plan', async () => {
@@ -165,6 +165,48 @@ describe('plan with a model', () => {
       expect(provider.imageRequests).toEqual([]);
       expect(result.editPlan.backgrounds).toBeUndefined();
     });
+  });
+
+  it('draws B-roll for the cues the director picks and cuts it in', async () => {
+    const timeline: ReferenceTimeline = {
+      summary: 'Talking head with B-roll.',
+      events: [
+        {
+          at: 3,
+          until: 5,
+          layer: 'insert',
+          technique: 'brollImage',
+          description: 'full-screen photo of a busy office',
+          text: null,
+          position: 'full',
+          animation: 'slow push in',
+          colors: [],
+          font: null,
+          trigger: 'the word office',
+          assetPrompt: null,
+          needsUserFootage: false,
+        },
+      ],
+    };
+    const input = planInput({ referenceTimeline: timeline });
+    const base = heuristicPlan(input.styleDna, input.contentDna);
+    const cues = base.segments.flatMap((s, i) =>
+      (s.caption?.cues ?? []).map((_, k) => `${i}.${k}`),
+    );
+    const provider = new FixtureProvider(() => ({
+      content: JSON.stringify({
+        ...captionReply(base),
+        broll: [{ id: cues.at(-1), scene: 'a glass sales funnel on a desk', ref: 0 }],
+      }),
+    }));
+    const result = PlanResult.parse(await runPlan(input, noReport, provider));
+    expect(provider.imageRequests[0]).toMatchObject({ aspectRatio: '9:16' });
+    expect(provider.imageRequests[0]?.prompt).toContain('a glass sales funnel on a desk');
+    expect(result.assets.map((a) => a.id)).toEqual(['broll-0']);
+    const [cut] = result.editPlan.broll ?? [];
+    expect(cut).toMatchObject({ assetId: 'broll-0', motion: 'push' });
+    expect(cut!.until - cut!.at).toBeCloseTo(2, 1);
+    expect(result.aiCalls.map((c) => c.promptRef)).toContain('asset-broll@1');
   });
 
   it('retries a reply that drops cues, then keeps the recognised words', async () => {

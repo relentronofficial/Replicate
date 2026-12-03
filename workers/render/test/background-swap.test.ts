@@ -95,3 +95,37 @@ describe('background replacement', () => {
     }
   });
 });
+
+describe('B-roll cutaway', () => {
+  it('covers the whole frame inside its window only', async () => {
+    const dir = tmp();
+    const source = join(dir, 'source.mp4');
+    const image = join(dir, 'broll.png');
+    ffmpeg([
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=0x00c000:s=1080x1920:r=30:d=3',
+      '-pix_fmt',
+      'yuv420p',
+      source,
+    ]);
+    ffmpeg(['-f', 'lavfi', '-i', 'color=c=0x0000e0:s=720x1280', '-frames:v', '1', image]);
+    const output = join(dir, 'reel.mp4');
+    await render(
+      {
+        version: 1,
+        output: { w: 1080, h: 1920, fps: 30 },
+        segments: [{ src: 'source', in: 0, out: 3, speed: 1, crop: { mode: 'center', scale: 1 } }],
+        broll: [{ at: 1, until: 2, assetId: 'broll-0', motion: 'drift' }],
+      },
+      [],
+      { source, lut: null, music: null, output, backdrops: { 'broll-0': image } },
+    );
+    const frames = rgbFrames(output, 4, 4);
+    const blue = (f: Buffer) => f[2]! > 150 && f[1]! < 80;
+    expect(blue(frames[15]!)).toBe(false);
+    expect(blue(frames[45]!)).toBe(true);
+    expect(blue(frames[75]!)).toBe(false);
+  }, 120_000);
+});

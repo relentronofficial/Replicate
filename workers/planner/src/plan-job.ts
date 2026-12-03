@@ -12,6 +12,7 @@ import {
   type StampChoice,
   type StickerChoice,
   type BackgroundChoice,
+  type BrollChoice,
   type TitleChoice,
 } from '@replicut/ai';
 import {
@@ -24,7 +25,7 @@ import {
 } from '@replicut/schemas';
 import type { FastifyInstance } from 'fastify';
 import {
-  generateBackgrounds,
+  generatePlates,
   generateStickers,
   type GeneratedBackground,
   type GeneratedSticker,
@@ -156,6 +157,7 @@ export async function runPlan(
   let stamps: StampChoice[] = [];
   let stickerChoices: StickerChoice[] = [];
   let backgroundChoices: BackgroundChoice[] = [];
+  let brollChoices: BrollChoice[] = [];
   const seconds = planDurationSec(editPlan);
   // With the reference timeline, as many titles as the reference has per second.
   const titleCount = referenceTimeline
@@ -177,6 +179,7 @@ export async function runPlan(
       stamps = written.stamps;
       stickerChoices = written.stickers;
       backgroundChoices = written.backgrounds;
+      brollChoices = written.broll;
     } catch (err) {
       if (!(err instanceof AiError)) throw err;
     }
@@ -191,8 +194,9 @@ export async function runPlan(
   // Engine 4: draw the stickers the director asked for.
   let generated: GeneratedSticker[] = [];
   let backdrops: GeneratedBackground[] = [];
+  let cutaways: GeneratedBackground[] = [];
   const imageCalls: AiCallLog[] = [];
-  if (provider && (stickerChoices.length || wantBackgrounds.length)) {
+  if (provider && (stickerChoices.length || wantBackgrounds.length || brollChoices.length)) {
     await report('writing_plan', 80);
     const images = new AiService({
       provider,
@@ -200,9 +204,17 @@ export async function runPlan(
       prompts,
       budgetUsd: IMAGE_BUDGET_USD,
     });
-    backdrops = await generateBackgrounds(
+    backdrops = await generatePlates(
       images,
+      'background',
       wantBackgrounds,
+      backgroundArtStyle(referenceTimeline),
+    );
+    // B-roll only where the reference cuts away too (the model names the reference event).
+    cutaways = await generatePlates(
+      images,
+      'broll',
+      brollChoices.map((b) => ({ cue: b.id, scene: b.scene, ref: b.ref })),
       backgroundArtStyle(referenceTimeline),
     );
     generated = await generateStickers(images, stickerChoices, stickerArtStyle(referenceTimeline));
@@ -224,6 +236,9 @@ export async function runPlan(
         assetId: b.id,
         ref: b.ref,
       })),
+      broll: cutaways.flatMap((b) =>
+        b.cue !== undefined ? [{ id: b.cue, assetId: b.id, ref: b.ref }] : [],
+      ),
     },
   );
   await report('writing_plan', 100);
@@ -233,11 +248,12 @@ export async function runPlan(
     contentDna: content,
     referenceTimeline,
     // Only the images the plan uses travel to storage.
-    assets: [...backdrops, ...generated]
+    assets: [...backdrops, ...cutaways, ...generated]
       .filter(
         (g) =>
           editPlan.overlays?.some((o) => o.type === 'sticker' && o.assetId === g.id) ||
-          editPlan.backgrounds?.some((b) => b.assetId === g.id),
+          editPlan.backgrounds?.some((b) => b.assetId === g.id) ||
+          editPlan.broll?.some((b) => b.assetId === g.id),
       )
       .map(({ id, pngBase64 }) => ({ id, pngBase64 })),
     aiCalls: [...decomposeCalls, ...(ai?.calls ?? []), ...imageCalls],

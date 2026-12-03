@@ -101,22 +101,23 @@ export async function fitVertical(image: Buffer): Promise<Buffer> {
 }
 
 /**
- * Engine 3: draws the backdrops the speaker is cut out onto. A backdrop that cannot be drawn is
- * skipped; the speaker stays in their own footage there.
+ * Draws full-frame 9:16 plates: backdrops the speaker is cut out onto (engine 3) or B-roll
+ * cutaways. A plate that cannot be drawn is skipped; the speaker's own footage stays there.
  */
-export async function generateBackgrounds(
+export async function generatePlates(
   ai: AiService,
+  kind: 'background' | 'broll',
   choices: { cue?: string; share?: number; scene: string; ref?: number | undefined }[],
   style: string,
 ): Promise<GeneratedBackground[]> {
   const out: GeneratedBackground[] = [];
   for (const [k, c] of choices.entries()) {
     try {
-      const dataUrl = await ai.image('asset-background', { scene: c.scene, style }, '9:16');
+      const dataUrl = await ai.image(`asset-${kind}`, { scene: c.scene, style }, '9:16');
       const raw = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
       const png = await fitVertical(raw);
       out.push({
-        id: `background-${k}`,
+        id: `${kind}-${k}`,
         ...(c.cue !== undefined ? { cue: c.cue } : {}),
         ...(c.share !== undefined ? { share: c.share } : {}),
         ref: c.ref,
@@ -124,7 +125,7 @@ export async function generateBackgrounds(
       });
     } catch (err) {
       if (err instanceof AiError && err.code === 'AI_BUDGET_EXCEEDED') break;
-      if (!(err instanceof AiError)) console.error('background failed', String(err).slice(0, 200));
+      if (!(err instanceof AiError)) console.error(`${kind} failed`, String(err).slice(0, 200));
     }
   }
   return out;

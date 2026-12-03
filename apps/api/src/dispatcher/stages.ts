@@ -402,6 +402,7 @@ export function renderStage(deps: StageDeps): StageHooks {
           [
             ...(plan.overlays ?? []).flatMap((o) => (o.type === 'sticker' ? [o.assetId] : [])),
             ...(plan.backgrounds ?? []).map((b) => b.assetId),
+            ...(plan.broll ?? []).map((b) => b.assetId),
           ].map((id) => [
             id,
             deps.storage.internalReadUrl(generatedAssetRef(deps, ctx.generation.id, id)),
