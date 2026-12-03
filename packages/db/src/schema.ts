@@ -6,7 +6,7 @@
  * their roadmap tasks land. Every business table carries `workspace_id` so multi-tenancy can be
  * switched on without reshaping data.
  */
-import type { ContentDNA, EditPlan, StyleDNA } from '@replicut/schemas';
+import type { ContentDNA, EditPlan, ReferenceTimeline, StyleDNA } from '@replicut/schemas';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -84,7 +84,7 @@ export const jobType = pgEnum('job_type', [
   'score',
 ]);
 export const jobStatus = pgEnum('job_status', ['queued', 'running', 'succeeded', 'failed']);
-export const aiRole = pgEnum('ai_role', ['vision', 'reasoning', 'fast', 'judge']);
+export const aiRole = pgEnum('ai_role', ['vision', 'reasoning', 'fast', 'judge', 'video']);
 export const musicEnergy = pgEnum('music_energy', ['low', 'medium', 'high']);
 
 export const users = pgTable(
@@ -150,6 +150,8 @@ export const styleDnas = pgTable(
     frames: jsonb().$type<StoredFrame[]>().notNull().default([]),
     /** True once the vision pass has filled the judgement fields (captions, labels, mood). */
     judged: boolean().notNull().default(false),
+    /** Every edit event in the reference, from the video model (engine 1); null until decomposed. */
+    timeline: jsonb().$type<ReferenceTimeline>(),
     createdAt: createdAt(),
   },
   (t) => [unique('style_dnas_workspace_fingerprint_key').on(t.workspaceId, t.fingerprint)],

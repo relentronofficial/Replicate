@@ -10,6 +10,9 @@ export const LOCAL_WORKSPACE_ID = '01936b2a-0000-7000-8000-000000000002';
  * Model evaluation workflow's catalog job lists it). Rows stay editable in the DB.
  */
 export const DEFAULT_AI_MODELS = [
+  // Watches the whole reference with audio (engine 1). Picked by the decomposition eval.
+  { role: 'video', priority: 1, modelId: 'google/gemini-3.1-pro-preview' },
+  { role: 'video', priority: 2, modelId: 'google/gemini-3.8-flash' },
   { role: 'vision', priority: 1, modelId: 'google/gemini-3.8-flash' },
   { role: 'vision', priority: 2, modelId: 'anthropic/claude-haiku-5.5' },
   { role: 'reasoning', priority: 1, modelId: 'anthropic/claude-sonnet-5.5' },

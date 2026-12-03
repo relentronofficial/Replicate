@@ -51,5 +51,7 @@ export const planInput = (over: Partial<PlanInput> = {}): PlanInput => ({
   models: routes,
   captionScript: 'latn',
   judgeStyle: false,
+  referenceVideoUrl: null,
+  referenceTimeline: null,
   ...over,
 });

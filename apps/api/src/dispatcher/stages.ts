@@ -290,6 +290,11 @@ export function planStage(deps: StageDeps): StageHooks {
         models: models.map((m) => ({ role: m.role, priority: m.priority, modelId: m.modelId })),
         captionScript: user?.captionScript ?? 'latn',
         judgeStyle: !style.judged,
+        // Engine 1 watches the reference once; later generations reuse its timeline.
+        referenceVideoUrl: style.timeline
+          ? null
+          : deps.storage.internalReadUrl(fromGsUri(ctx.referenceAsset.gcsPath)),
+        referenceTimeline: style.timeline ?? null,
       };
       return { input };
     },
@@ -302,6 +307,12 @@ export function planStage(deps: StageDeps): StageHooks {
         .update(generations)
         .set({ editPlan: result.editPlan })
         .where(eq(generations.id, job.generationId));
+      if (!style.timeline && result.referenceTimeline) {
+        await tx
+          .update(styleDnas)
+          .set({ timeline: result.referenceTimeline })
+          .where(eq(styleDnas.id, style.id));
+      }
       if (!style.judged && result.aiCalls.some((c) => c.role === 'vision' && c.ok)) {
         await tx
           .update(styleDnas)

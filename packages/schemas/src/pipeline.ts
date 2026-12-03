@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AiCallLog } from './jobs.js';
+import { Technique } from './reference-timeline.js';
 
 /**
  * Generation pipeline contracts (PRD 5.2, 9.2, 9.3): job types, the progress events streamed to
@@ -200,6 +201,22 @@ export const GenerationDto = z.object({
   createdAt: z.iso.datetime(),
   startedAt: z.iso.datetime().nullable(),
   completedAt: z.iso.datetime().nullable(),
+  /** What the video model found in the reference (engine 1); null until it has watched it. */
+  referenceBreakdown: z
+    .object({
+      summary: z.string(),
+      techniques: z.array(z.object({ technique: Technique, count: z.number().int().positive() })),
+      events: z.array(
+        z.object({
+          at: z.number(),
+          until: z.number(),
+          technique: Technique,
+          description: z.string(),
+          text: z.string().nullable(),
+        }),
+      ),
+    })
+    .nullable(),
 });
 export type GenerationDto = z.infer<typeof GenerationDto>;
 

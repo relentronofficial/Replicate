@@ -16,6 +16,7 @@ export {
   StyleJudgement,
   applyJudgement,
   beatErrors,
+  decomposeReference,
   heuristicBeats,
   judgeStyle,
   labelContent,

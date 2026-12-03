@@ -33,6 +33,7 @@ export const generation = (over: Partial<GenerationDto> = {}): GenerationDto => 
   status: 'analyzing',
   step: null,
   pct: 0,
+  referenceBreakdown: null,
   errorCode: null,
   aiCostUsd: 0,
   createdAt: '2026-12-01T00:00:00.000Z',

@@ -185,6 +185,38 @@ describe('Processing screen', () => {
       'http://storage.test/reel.mp4',
     );
   });
+
+  it('shows what the video model found in the reference', async () => {
+    const stream = new FakeStream();
+    const api = fakeApi({
+      getGeneration: vi.fn(async () =>
+        generation({
+          status: 'completed',
+          referenceBreakdown: {
+            summary: 'Talking head with motion graphics.',
+            techniques: [
+              { technique: 'typewriterTitle', count: 3 },
+              { technique: 'backgroundReplace', count: 2 },
+            ],
+            events: [
+              {
+                at: 0.4,
+                until: 2,
+                technique: 'typewriterTitle',
+                description: 'types on with a cursor',
+                text: 'CUSTOMER DATA',
+              },
+            ],
+          },
+        }),
+      ),
+    });
+    render(<Processing generationId={GID} api={api} openStream={() => stream} />);
+    expect(await screen.findByText('What Replicut found in your reference')).toBeTruthy();
+    expect(screen.getByText('Typewriter title × 3')).toBeTruthy();
+    expect(screen.getByText('Background replaced × 2')).toBeTruthy();
+    expect(screen.getByText(/CUSTOMER DATA/)).toBeTruthy();
+  });
 });
 
 describe('accessibility (axe-core)', () => {

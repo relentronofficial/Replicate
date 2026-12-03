@@ -29,6 +29,8 @@ export interface RunOptions<T> {
   vars: Record<string, string>;
   /** Images (data: URLs) appended to the user message, for vision prompts. */
   images?: string[];
+  /** Videos (data: URLs, MP4) appended to the user message, for video prompts. */
+  videos?: string[];
   /** Extra checks after the schema (e.g. the plan validator); returns error messages. */
   validate?: (value: T) => string[];
   temperature?: number;
@@ -49,6 +51,7 @@ const TIMEOUT_MS: Record<AiRole, number> = {
   reasoning: 120_000,
   fast: 60_000,
   judge: 60_000,
+  video: 240_000,
 };
 
 /** Strips Markdown code fences some models put around JSON. */
@@ -81,7 +84,7 @@ export class AiService {
       unknown
     >;
     const vars = { ...options.vars, schema: JSON.stringify(jsonSchema) };
-    const base = this.messages(prompt, vars, options.images ?? []);
+    const base = this.messages(prompt, vars, options.images ?? [], options.videos ?? []);
     const models = this.opts.router.candidates(prompt.role);
     const mine: AiCallLog[] = [];
     if (models.length === 0) {
@@ -187,12 +190,18 @@ export class AiService {
     this.calls.push(log);
   }
 
-  private messages(prompt: Prompt, vars: Record<string, string>, images: string[]): ChatMessage[] {
+  private messages(
+    prompt: Prompt,
+    vars: Record<string, string>,
+    images: string[],
+    videos: string[],
+  ): ChatMessage[] {
     const user: ContentPart[] = [{ type: 'text', text: render(prompt.user, vars) }];
+    for (const url of videos) user.push({ type: 'video_url', video_url: { url } });
     for (const url of images) user.push({ type: 'image_url', image_url: { url } });
     return [
       { role: 'system', content: render(prompt.system, vars) },
-      { role: 'user', content: images.length ? user : render(prompt.user, vars) },
+      { role: 'user', content: user.length > 1 ? user : render(prompt.user, vars) },
     ];
   }
 }

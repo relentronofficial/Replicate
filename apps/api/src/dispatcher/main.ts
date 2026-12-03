@@ -41,7 +41,7 @@ const dispatcher = new Dispatcher(
   {
     analyze_ref: handler(env.ANALYZE_URL, 30),
     analyze_src: handler(env.ANALYZE_URL, 30),
-    plan: handler(env.PLANNER_URL, 10),
+    plan: handler(env.PLANNER_URL, 20), // includes watching the reference (engine 1)
     render: handler(env.RENDER_URL, 60),
   },
   {

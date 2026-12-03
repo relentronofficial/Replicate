@@ -6,12 +6,15 @@ import {
   jobs,
   projects,
   references,
+  styleDnas,
   type Database,
 } from '@replicut/db';
 import type { Pipeline } from '@replicut/queue';
 import {
   CreateGenerationRequest,
   CreateProjectRequest,
+  ReferenceTimeline,
+  techniqueCounts,
   STAGE_PROGRESS,
   labelFor,
   type DownloadResponse,
@@ -100,6 +103,30 @@ export function registerGenerationRoutes(app: FastifyInstance, deps: GenerationD
     };
   }
 
+  /** The reference's decomposed timeline, trimmed for the page. */
+  async function breakdown(projectId: string): Promise<GenerationDto['referenceBreakdown']> {
+    const [found] = await db
+      .select({ timeline: styleDnas.timeline })
+      .from(projects)
+      .innerJoin(references, eq(references.id, projects.referenceId))
+      .innerJoin(styleDnas, eq(styleDnas.id, references.styleDnaId))
+      .where(eq(projects.id, projectId));
+    const parsed = ReferenceTimeline.safeParse(found?.timeline);
+    if (!parsed.success) return null;
+    const t = parsed.data;
+    return {
+      summary: t.summary,
+      techniques: techniqueCounts(t),
+      events: t.events.map(({ at, until, technique, description, text }) => ({
+        at,
+        until,
+        technique,
+        description,
+        text,
+      })),
+    };
+  }
+
   async function toDto(row: GenerationRow): Promise<GenerationDto> {
     const { step, pct } = await snapshot(row);
     const [cost] = await db
@@ -118,6 +145,7 @@ export function registerGenerationRoutes(app: FastifyInstance, deps: GenerationD
       createdAt: row.createdAt.toISOString(),
       startedAt: row.startedAt?.toISOString() ?? null,
       completedAt: row.completedAt?.toISOString() ?? null,
+      referenceBreakdown: await breakdown(row.projectId),
     };
   }
 

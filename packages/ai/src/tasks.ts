@@ -3,8 +3,11 @@ import {
   Captions,
   ContentDNA,
   EffectUsage,
+  ReferenceTimeline,
   StyleDNA,
   TransitionUsage,
+  snapTimeline,
+  validateTimeline,
   type StoryBeat,
 } from '@replicut/schemas';
 import { z } from 'zod';
@@ -137,3 +140,28 @@ export function heuristicBeats(content: ContentDNA): ContentDNA {
 }
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
+
+/**
+ * Reference decomposition (engine 1): a video model watches the whole reference with its audio
+ * and lists every edit event, layer by layer. Code checks the times and snaps them to measured
+ * scene cuts.
+ */
+export async function decomposeReference(
+  ai: AiService,
+  videoDataUrl: string,
+  durationSec: number,
+  cuts: number[],
+): Promise<ReferenceTimeline> {
+  const { data } = await ai.run({
+    promptId: 'reference-decompose',
+    schema: ReferenceTimeline,
+    vars: {
+      durationSec: durationSec.toFixed(2),
+      cuts: cuts.length ? cuts.map((c) => c.toFixed(2)).join(', ') : '(none detected)',
+    },
+    videos: [videoDataUrl],
+    validate: (t) => validateTimeline(t, durationSec),
+    temperature: 0.1,
+  });
+  return snapTimeline(data, durationSec, cuts);
+}

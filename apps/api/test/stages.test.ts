@@ -15,7 +15,16 @@ import {
   styleDnas,
 } from '@replicut/db';
 import { Dispatcher, JobQueue, Pipeline, type JobHandler } from '@replicut/queue';
-import type { AnalyzeRefResult, AnalyzeSrcResult, ContentDNA, StyleDNA } from '@replicut/schemas';
+import {
+  PlanInput,
+  type AnalyzeRefResult,
+  type AnalyzeSrcResult,
+  type ContentDNA,
+  type EditPlan,
+  type PlanResult,
+  type ReferenceTimeline,
+  type StyleDNA,
+} from '@replicut/schemas';
 import { eq } from 'drizzle-orm';
 import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -225,6 +234,80 @@ describe('analyze_src stage', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.data).toEqual(contentFixture);
     expect(rows[0]!.frames).toHaveLength(1);
+  });
+});
+
+describe('plan stage: reference timeline (engine 1)', () => {
+  it('sends the reference to the planner once, saves its timeline and reuses it', async () => {
+    const editPlan = JSON.parse(
+      readFileSync(
+        new URL('../../../packages/schemas/fixtures/valid/edit-plan.minimal.json', import.meta.url),
+        'utf8',
+      ),
+    ) as EditPlan;
+    const timeline: ReferenceTimeline = {
+      summary: 'Talking head with typewriter titles.',
+      events: [
+        {
+          at: 0.4,
+          until: 2,
+          layer: 'text',
+          technique: 'typewriterTitle',
+          description: 'title types on',
+          text: 'LEADS',
+          position: 'center',
+          animation: 'typewriter',
+          colors: ['#ffffff'],
+          font: 'condensed bold',
+          trigger: "says 'leads'",
+          assetPrompt: null,
+          needsUserFootage: false,
+        },
+      ],
+    };
+    const inputs: PlanInput[] = [];
+    const plan: JobHandler = async (_job, _report, input) => {
+      const parsed = PlanInput.parse(input);
+      inputs.push(parsed);
+      const result: PlanResult = {
+        editPlan,
+        styleDna: parsed.styleDna,
+        contentDna: parsed.contentDna,
+        referenceTimeline: parsed.referenceTimeline ?? timeline,
+        aiCalls: [],
+      };
+      return result;
+    };
+    const analyzeRef: JobHandler = async () => ({
+      styleDna: styleFixture,
+      frames: [],
+      lutCube: null,
+    });
+    const run = () =>
+      new Dispatcher(
+        queue,
+        pipeline,
+        { analyze_ref: analyzeRef, analyze_src: analyzeSrcOk, plan, render: ok },
+        {
+          hooks: {
+            analyze_ref: stageHooks(deps()).analyze_ref,
+            analyze_src: stageHooks(deps()).analyze_src,
+            plan: stageHooks(deps()).plan,
+          },
+        },
+      ).drain();
+    const sha = 'c'.repeat(64);
+    for (const p of [await project(sha), await project(sha)]) {
+      await pipeline.createGeneration({ workspaceId: LOCAL_WORKSPACE_ID, projectId: p.projectId });
+      await run();
+    }
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0]?.referenceVideoUrl).toContain('reference-' + sha);
+    expect(inputs[0]?.referenceTimeline).toBeNull();
+    expect(inputs[1]?.referenceVideoUrl).toBeNull();
+    expect(inputs[1]?.referenceTimeline).toEqual(timeline);
+    const [dna] = await handle.db.select().from(styleDnas).where(eq(styleDnas.fingerprint, sha));
+    expect(dna?.timeline).toEqual(timeline);
   });
 });
 

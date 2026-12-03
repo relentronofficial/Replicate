@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ContentDNA } from './content-dna.js';
 import { HexColor } from './common.js';
 import { EditPlan } from './edit-plan.js';
+import { ReferenceTimeline } from './reference-timeline.js';
 import { StyleDNA } from './style-dna.js';
 
 /**
@@ -43,7 +44,8 @@ export const AnalyzeSrcResult = z
   .meta({ title: 'AnalyzeSrcResult' });
 export type AnalyzeSrcResult = z.infer<typeof AnalyzeSrcResult>;
 
-export const AiRole = z.enum(['vision', 'reasoning', 'fast', 'judge']);
+/** `video`: models that watch a whole video with its audio (reference decomposition). */
+export const AiRole = z.enum(['vision', 'reasoning', 'fast', 'judge', 'video']);
 export type AiRole = z.infer<typeof AiRole>;
 
 export const ModelRoute = z.object({
@@ -79,6 +81,10 @@ export const PlanInput = z.object({
   captionScript: CaptionScript,
   /** False when this StyleDNA's judgement fields were already filled (cache hit). */
   judgeStyle: z.boolean(),
+  /** Internal URL of the reference file, when its timeline still has to be decomposed. */
+  referenceVideoUrl: z.url().nullable().default(null),
+  /** The reference's edit timeline from an earlier decomposition (cached per fingerprint). */
+  referenceTimeline: ReferenceTimeline.nullable().default(null),
 });
 export type PlanInput = z.infer<typeof PlanInput>;
 
@@ -88,6 +94,8 @@ export const PlanResult = z.object({
   styleDna: StyleDNA,
   /** ContentDNA with story beats and key phrases. */
   contentDna: ContentDNA,
+  /** The reference's edit timeline: new when it was decomposed in this job, else the cached one. */
+  referenceTimeline: ReferenceTimeline.nullable().default(null),
   aiCalls: z.array(AiCallLog),
 });
 export type PlanResult = z.infer<typeof PlanResult>;

@@ -51,6 +51,10 @@ EXPOSE 4100
 CMD ["node", "dist/dispatcher/main.js"]
 
 FROM runtime AS planner
+# FFmpeg makes the small proxy of the reference that the video model watches (engine 1).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/planner .
 USER node
 EXPOSE 8002

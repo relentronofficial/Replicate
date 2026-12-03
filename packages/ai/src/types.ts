@@ -3,7 +3,9 @@
 export type ContentPart =
   | { type: 'text'; text: string }
   /** A data: URL (base64 JPEG) or an https URL the provider can fetch. */
-  | { type: 'image_url'; image_url: { url: string } };
+  | { type: 'image_url'; image_url: { url: string } }
+  /** A data: URL (base64 MP4) for models that watch video with its audio. */
+  | { type: 'video_url'; video_url: { url: string } };
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';

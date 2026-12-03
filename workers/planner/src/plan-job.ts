@@ -14,11 +14,13 @@ import {
 import {
   JobDelivery,
   PlanInput,
+  type AiCallLog,
   planDurationSec,
   type JobFailure,
   type PlanResult,
 } from '@replicut/schemas';
 import type { FastifyInstance } from 'fastify';
+import { decompose } from './decompose.js';
 import { PlanImpossible, heuristicPlan } from './heuristic.js';
 import { decorate, ruleTitles, titleCountFor } from './motion.js';
 
@@ -46,6 +48,8 @@ export const envProvider: ProviderFactory = () => {
 const prompts = new PromptRegistry();
 /** Per-generation model spend cap (PRD 7.7: about INR 15). */
 const BUDGET_USD = Number(process.env['AI_BUDGET_USD'] ?? '0.18');
+/** Reference decomposition spend cap; runs once per reference, then the timeline is cached. */
+const DECOMPOSE_BUDGET_USD = Number(process.env['AI_DECOMPOSE_BUDGET_USD'] ?? '0.8');
 
 async function dataUrl(url: string): Promise<string> {
   const res = await fetch(url);
@@ -83,6 +87,25 @@ export async function runPlan(
     } catch (err) {
       if (!(err instanceof AiError)) throw err;
     }
+  }
+
+  // Engine 1: the whole reference, watched with sound, once per reference.
+  let referenceTimeline = input.referenceTimeline;
+  const decomposeCalls: AiCallLog[] = [];
+  if (provider && !referenceTimeline && input.referenceVideoUrl) {
+    const video = new AiService({
+      provider,
+      router: new ModelRouter(input.models),
+      prompts,
+      budgetUsd: DECOMPOSE_BUDGET_USD,
+    });
+    try {
+      referenceTimeline = await decompose(video, input.referenceVideoUrl);
+    } catch (err) {
+      // The edit still renders from the measured style when the video model cannot help.
+      if (!(err instanceof AiError)) console.error('reference decomposition failed', String(err));
+    }
+    decomposeCalls.push(...video.calls);
   }
 
   await report('finding_beats', 35);
@@ -129,7 +152,13 @@ export async function runPlan(
   }
   editPlan = decorate(editPlan, style, content, titles ?? ruleTitles(editPlan, content.keyPhrases));
   await report('writing_plan', 100);
-  return { editPlan, styleDna: style, contentDna: content, aiCalls: ai?.calls ?? [] };
+  return {
+    editPlan,
+    styleDna: style,
+    contentDna: content,
+    referenceTimeline,
+    aiCalls: [...decomposeCalls, ...(ai?.calls ?? [])],
+  };
 }
 
 export function registerPlanJob(app: FastifyInstance, providerFactory: ProviderFactory): void {

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { api as defaultApi, type Api } from '../lib/api';
 import { messageFor } from '../lib/messages';
+import { ReferenceBreakdown } from './ReferenceBreakdown';
 
 /** The subset of EventSource the screen uses, so tests can drive it. */
 export interface EventStream {
@@ -42,13 +43,14 @@ export function Processing({
   const go = navigate ?? ((path: string) => router.push(path));
   const [state, setState] = useState<State>({ kind: 'running', pct: 0, steps: [] });
   const [projectId, setProjectId] = useState<string | null>(null);
+  const [breakdown, setBreakdown] = useState<GenerationDto['referenceBreakdown']>(null);
   const done = useRef(false);
 
   useEffect(() => {
     let poll: ReturnType<typeof setInterval> | undefined;
     done.current = false;
 
-    const finish = async (completed: boolean, code?: string) => {
+    const finish = async (completed: boolean, code?: string, dto?: GenerationDto) => {
       if (done.current) return;
       done.current = true;
       clearInterval(poll);
@@ -56,6 +58,13 @@ export function Processing({
         setState({ kind: 'failed', code: code ?? 'UNKNOWN' });
         return;
       }
+      // The reference breakdown is saved by the plan step; fetch it unless we already have it.
+      if (dto) setBreakdown(dto.referenceBreakdown);
+      else
+        api.getGeneration(generationId).then(
+          (g) => setBreakdown(g.referenceBreakdown),
+          () => {},
+        );
       const download = await api.download(generationId).catch(() => null);
       setState({ kind: 'completed', url: download?.url ?? null });
     };
@@ -71,7 +80,8 @@ export function Processing({
 
     const fromDto = (g: GenerationDto) => {
       setProjectId(g.projectId);
-      if (g.status === 'completed') void finish(true);
+      if (g.referenceBreakdown) setBreakdown(g.referenceBreakdown);
+      if (g.status === 'completed') void finish(true, undefined, g);
       else if (g.status === 'failed' || g.status === 'cancelled')
         void finish(false, g.errorCode ?? 'UNKNOWN');
       else if (g.step) step(g.step, g.pct);
@@ -127,6 +137,7 @@ export function Processing({
         ) : (
           <p role="alert">The Reel is ready but could not be loaded. Refresh to try again.</p>
         )}
+        {breakdown ? <ReferenceBreakdown breakdown={breakdown} /> : null}
         <p>
           <a href="/">Make another Reel</a>
         </p>
@@ -175,6 +186,7 @@ export function Processing({
           </li>
         ))}
       </ol>
+      {breakdown ? <ReferenceBreakdown breakdown={breakdown} /> : null}
     </main>
   );
 }
