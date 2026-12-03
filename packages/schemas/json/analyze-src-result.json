@@ -84,11 +84,19 @@
       "items": {
         "$ref": "#/$defs/SampledFrame"
       }
+    },
+    "matteMp4Base64": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
     }
   },
   "required": [
     "contentDna",
-    "frames"
+    "frames",
+    "matteMp4Base64"
   ],
   "additionalProperties": false,
   "title": "AnalyzeSrcResult",

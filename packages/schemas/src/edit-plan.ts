@@ -199,6 +199,22 @@ export const Overlay = z
   .meta({ id: 'Overlay' });
 export type Overlay = z.infer<typeof Overlay>;
 
+/**
+ * Background replacement (engine 3): from `at` to `until` seconds of the output the speaker is cut
+ * out of the source (subject matte) and placed over a generated background image.
+ */
+export const BackgroundSwap = z
+  .strictObject({
+    at: Seconds,
+    until: Seconds,
+    /** Id of a generated 9:16 image in the plan job's assets. */
+    assetId: z.string().regex(/^[a-z0-9-]{1,40}$/),
+    /** Camera move over the background: none, a slow push in, or a sideways drift. */
+    motion: z.enum(['still', 'push', 'drift']),
+  })
+  .meta({ id: 'BackgroundSwap' });
+export type BackgroundSwap = z.infer<typeof BackgroundSwap>;
+
 /** Sound effects, synthesised by the renderer (no third-party audio). */
 export const SfxKind = z.enum(['whoosh', 'pop', 'ding', 'riser', 'boom', 'click', 'typing']);
 export type SfxKind = z.infer<typeof SfxKind>;
@@ -221,6 +237,7 @@ export const EditPlan = z
     music: PlanMusic.optional(),
     brand: Brand.optional(),
     overlays: z.array(Overlay).max(60).optional(),
+    backgrounds: z.array(BackgroundSwap).max(6).optional(),
     sfx: z.array(SfxCue).max(120).optional(),
   })
   .meta({ title: 'EditPlan' });

@@ -234,7 +234,7 @@ describe('analyze -> plan -> render', () => {
         lutCube: null,
       }) satisfies AnalyzeRefResult;
     const analyzeSrc: JobHandler = async () =>
-      ({ contentDna: content, frames: [] }) satisfies AnalyzeSrcResult;
+      ({ contentDna: content, frames: [], matteMp4Base64: null }) satisfies AnalyzeSrcResult;
     const http = (workerUrl: string) =>
       httpJobHandler({ workerUrl, callbackUrl: urls.callback, timeoutMs: 120_000 });
 
@@ -317,6 +317,6 @@ describe('analyze -> plan -> render', () => {
     expect(dna?.judged).toBe(true);
     expect(dna?.data.music !== 'unknown' && dna?.data.music.mood).toBe('upbeat');
     const calls = await handle.db.select().from(aiCalls).where(eq(aiCalls.generationId, gen.id));
-    expect(calls.map((c) => c.promptRef).sort()).toEqual(['edit-captions@4', 'style-judge@2']);
+    expect(calls.map((c) => c.promptRef).sort()).toEqual(['edit-captions@5', 'style-judge@2']);
   }, 240_000);
 });

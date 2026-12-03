@@ -155,6 +155,16 @@ class StickerOverlay(BaseModel):
     animation: Literal["pop", "drop", "float"]
 
 
+class BackgroundSwap(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    at: Annotated[float, Field(ge=0.0)]
+    until: Annotated[float, Field(ge=0.0)]
+    assetId: Annotated[str, Field(pattern="^[a-z0-9-]{1,40}$")]
+    motion: Literal["still", "push", "drift"]
+
+
 class SfxCue(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -223,4 +233,5 @@ class EditPlan(BaseModel):
     music: PlanMusic | None = None
     brand: Brand | None = None
     overlays: Annotated[list[Overlay] | None, Field(max_length=60)] = None
+    backgrounds: Annotated[list[BackgroundSwap] | None, Field(max_length=6)] = None
     sfx: Annotated[list[SfxCue] | None, Field(max_length=120)] = None

@@ -94,3 +94,4 @@ class AnalyzeSrcResult(BaseModel):
     )
     contentDna: Annotated[ContentDNA, Field(title="ContentDNA")]
     frames: Annotated[list[SampledFrame], Field(max_length=12)]
+    matteMp4Base64: str | None

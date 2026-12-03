@@ -37,6 +37,31 @@ export interface GraphInputs {
   fontsDir: string;
   /** Transparent title clips (Remotion): input index and output window, in plan order. */
   titles?: { input: number; at: number; until: number }[];
+  /**
+   * Background replacement (engine 3): the subject matte's input index, and each backdrop image's
+   * input index with its output window and camera move. Ignored without a matte.
+   */
+  matteInput?: number | null;
+  backgrounds?: { input: number; at: number; until: number; motion: 'still' | 'push' | 'drift' }[];
+}
+
+/** Effects that move the picture, applied to the matte too so it stays on the speaker. */
+const GEOMETRY_EFFECTS: ReadonlySet<string> = new Set(['punchZoom', 'zoomIn', 'zoomOut', 'shake']);
+
+/** Camera move over a backdrop of `len` seconds (local time t from 0). */
+function backdropMotion(motion: 'still' | 'push' | 'drift', len: number): string[] {
+  const L = r3(Math.max(len, 0.1));
+  if (motion === 'push')
+    return [
+      `scale=w='trunc(${OUT.w}*(1+0.12*t/${L})/2)*2':h='trunc(${OUT.h}*(1+0.12*t/${L})/2)*2':eval=frame`,
+      `crop=${OUT.w}:${OUT.h}:(in_w-${OUT.w})/2:(in_h-${OUT.h})/2`,
+    ];
+  if (motion === 'drift')
+    return [
+      `scale=${Math.round(OUT.w * 1.16)}:${Math.round(OUT.h * 1.16)}`,
+      `crop=${OUT.w}:${OUT.h}:x='(in_w-${OUT.w})*min(1,t/${L})':y=(in_h-${OUT.h})/2`,
+    ];
+  return [];
 }
 
 /**
@@ -161,10 +186,37 @@ export function cropFilter(s: Segment, source: SourceInfo, track: FacePoint[]): 
 export function buildGraph(inp: GraphInputs): { graph: string; video: string; audio: string } {
   const parts: string[] = [];
   const { plan, source } = inp;
+  const swaps = inp.matteInput != null ? (inp.backgrounds ?? []) : [];
   plan.segments.forEach((s, i) => {
     const frames = segmentFrames(s);
     const seconds = r3(frames / OUT.fps);
     const effects = effectFilters(s.effects, seconds);
+    if (swaps.length) {
+      // The matte follows the same trims, crops and moves as the picture.
+      const moves = effectFilters(
+        s.effects?.filter((e) => GEOMETRY_EFFECTS.has(e.type)),
+        seconds,
+      );
+      parts.push(
+        [
+          `[${inp.matteInput}:v]fps=${OUT.fps}`,
+          `trim=start=${r3(s.in)}:end=${r3(s.out)}`,
+          `setpts=(PTS-STARTPTS)/${r3(s.speed)}`,
+          `fps=${OUT.fps}`,
+          'format=gray',
+          `scale=${source.width}:${source.height}:flags=bilinear`,
+          cropFilter(s, source, inp.faceTrack),
+          `scale=${OUT.w}:${OUT.h}:flags=bilinear`,
+          'setsar=1',
+          ...moves,
+          'setsar=1',
+          `trim=end_frame=${frames}`,
+          'setpts=PTS-STARTPTS',
+          'settb=AVTB',
+          `format=gray[m${i}]`,
+        ].join(','),
+      );
+    }
     parts.push(
       [
         `[0:v]fps=${OUT.fps}`,
@@ -204,6 +256,7 @@ export function buildGraph(inp: GraphInputs): { graph: string; video: string; au
   // Join segments: plain cuts concatenate; other transitions crossfade (PRD RN-5).
   let video = 'v0';
   let speech = 'a0';
+  let matte = 'm0';
   let length = 0;
   plan.segments.forEach((s, i) => {
     if (i === 0) {
@@ -219,14 +272,53 @@ export function buildGraph(inp: GraphInputs): { graph: string; video: string; au
         `[${video}][v${i}]xfade=transition=${xfade}:duration=${r3(overlap)}:offset=${r3(length - overlap)}[jv${i}]`,
       );
       parts.push(`[${speech}][a${i}]acrossfade=d=${r3(overlap)}:c1=tri:c2=tri[ja${i}]`);
+      if (swaps.length)
+        parts.push(
+          `[${matte}][m${i}]xfade=transition=${xfade}:duration=${r3(overlap)}:offset=${r3(length - overlap)}[jm${i}]`,
+        );
       length += dur - overlap;
     } else {
       parts.push(`[${video}][${speech}][v${i}][a${i}]concat=n=2:v=1:a=1[jv${i}][ja${i}]`);
+      if (swaps.length) parts.push(`[${matte}][m${i}]concat=n=2:v=1:a=0[jm${i}]`);
       length += dur;
     }
     video = `jv${i}`;
     speech = `ja${i}`;
+    matte = `jm${i}`;
   });
+
+  // Background replacement: the speaker, cut out by the matte, over each backdrop in its window.
+  if (swaps.length) {
+    const n = swaps.length;
+    // Soft but solid edges: blur the matte a little, then pull its levels apart.
+    parts.push(
+      `[${matte}]gblur=sigma=2,lut=y='clip((val-80)*1.7,0,255)',format=gray[mclean];` +
+        `[${video}]split=2[vbase][vcut];[vcut][mclean]alphamerge,split=${n}${swaps.map((_, k) => `[fg${k}]`).join('')}`,
+    );
+    let base = 'vbase';
+    swaps.forEach((b, k) => {
+      const len = r3(b.until - b.at);
+      parts.push(
+        [
+          `[${b.input}:v]fps=${OUT.fps}`,
+          `trim=duration=${len}`,
+          'setpts=PTS-STARTPTS',
+          `scale=${OUT.w}:${OUT.h}:force_original_aspect_ratio=increase:flags=lanczos`,
+          `crop=${OUT.w}:${OUT.h}`,
+          'setsar=1',
+          ...backdropMotion(b.motion, len),
+          'setsar=1',
+          `setpts=PTS+${r3(b.at)}/TB`,
+          `format=yuv420p[bg${k}]`,
+        ].join(',') +
+          `;[fg${k}]trim=start=${r3(b.at)}:end=${r3(b.until)}[fgw${k}]` +
+          `;[bg${k}][fgw${k}]overlay=0:0:format=auto[swap${k}]` +
+          `;[${base}][swap${k}]overlay=0:0:eof_action=pass:enable='between(t,${r3(b.at)},${r3(b.until)})'[vb${k}]`,
+      );
+      base = `vb${k}`;
+    });
+    video = base;
+  }
 
   if (inp.lutPath && plan.color) {
     parts.push(

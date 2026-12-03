@@ -1,6 +1,6 @@
 ---
 id: edit-captions
-version: 4
+version: 5
 role: reasoning
 ---
 
@@ -29,11 +29,13 @@ Stamps: for each stamp in the reference (e.g. "DISCLAIMER"), pick the cue in thi
 
 Stickers: for each sticker, 3D illustration or icon in the reference (up to 4), pick the cue in this speech where the same kind of visual helps (the idea it illustrates), with `ref` its number, and a `subject`: one sentence describing an image that illustrates _this speech's_ idea at that moment in the same spirit (e.g. the reference shows a sales funnel with avatars for "leads"; for "customers" in this speech: "a glossy 3D shopping cart with small smiling avatar bubbles around it"). Generic objects only: no text, no brand names or logos, no real people. Leave `stickers` empty when the reference has none.
 
+Backgrounds: for each background replacement in the reference (the speaker cut out and placed over a new backdrop, up to 3), pick the cue in this speech where it starts, with `ref` its number, and a `scene`: one sentence describing a backdrop that fits _this speech's_ topic in the same spirit and colours as the reference's (e.g. "a dark purple studio with soft neon grid lines and bokeh", "a modern office with large windows at golden hour, softly blurred"). Places and abstract scenes only: no people, no text, no logos. Leave `backgrounds` empty when the reference has none.
+
 - Reply with JSON only, matching this JSON Schema:
 {{schema}}
 
 Example reply:
-{"cues":[{"id":"0.0","lines":["Business start"],"highlight":["Business"]},{"id":"0.1","lines":["panna poringala?"],"highlight":[]}],"titles":[{"id":"0.0","text":"BUSINESS","ref":0}],"stamps":[],"stickers":[]}
+{"cues":[{"id":"0.0","lines":["Business start"],"highlight":["Business"]},{"id":"0.1","lines":["panna poringala?"],"highlight":[]}],"titles":[{"id":"0.0","text":"BUSINESS","ref":0}],"stamps":[],"stickers":[],"backgrounds":[]}
 
 ## User
 

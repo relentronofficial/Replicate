@@ -39,8 +39,20 @@ export async function runRender(input: RenderInput, report: Report): Promise<Ren
       lut: input.lutUrl ? join(dir, 'look.cube') : null,
       music: input.musicUrl ? join(dir, 'music') : null,
       output: join(dir, 'reel.mp4'),
+      matte: input.matteUrl ? join(dir, 'matte.mp4') : null,
+      backdrops: {} as Record<string, string>,
     };
     await download(input.sourceUrl, files.source);
+    if (input.matteUrl && files.matte) {
+      await download(input.matteUrl, files.matte);
+      for (const b of input.editPlan.backgrounds ?? []) {
+        const url = input.assetUrls[b.assetId];
+        if (!url) continue;
+        const path = join(dir, `${b.assetId}.png`);
+        await download(url, path);
+        files.backdrops[b.assetId] = path;
+      }
+    }
     if (input.lutUrl && files.lut) await download(input.lutUrl, files.lut);
     if (input.musicUrl && files.music) await download(input.musicUrl, files.music);
 

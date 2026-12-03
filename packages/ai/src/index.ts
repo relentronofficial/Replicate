@@ -29,5 +29,6 @@ export {
   type CaptionScript,
   type StampChoice,
   type StickerChoice,
+  type BackgroundChoice,
   type TitleChoice,
 } from './plan.js';

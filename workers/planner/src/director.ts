@@ -29,6 +29,7 @@ const BRIEF_TECHNIQUES: ReadonlySet<Technique> = new Set([
   'screenRecording',
   'floatingCard',
   'deviceMockup',
+  'backgroundReplace',
 ]);
 
 export const isTitleEvent = (e: EditEvent) => TITLE_TECHNIQUES.has(e.technique);
@@ -202,4 +203,57 @@ export function stickerArtStyle(t: ReferenceTimeline | null): string {
   return colours.length
     ? `matching a palette of ${colours.join(', ')}; modern, vibrant, clean`
     : 'modern, vibrant, clean';
+}
+
+type Background = NonNullable<EditPlan['backgrounds']>[number];
+
+/** The reference's background replacements, in order. */
+export const backgroundEvents = (t: ReferenceTimeline | null) =>
+  t ? t.events.filter((e) => e.technique === 'backgroundReplace') : [];
+
+/**
+ * How long a replaced background stays, at the reference's share of the video (2 s to the end),
+ * and how the camera moves over it.
+ */
+export function backgroundStyleFrom(
+  t: ReferenceTimeline,
+  e: EditEvent | undefined,
+  seconds: number,
+): { length: number; motion: Background['motion'] } {
+  const share = e ? (e.until - e.at) / referenceLength(t) : 0.25;
+  const text = `${e?.description ?? ''} ${e?.animation ?? ''}`.toLowerCase();
+  const motion: Background['motion'] = /\b(pan|drift|slide|parallax)/.test(text)
+    ? 'drift'
+    : /\b(static|still|locked)/.test(text)
+      ? 'still'
+      : 'push';
+  return { length: Math.max(2, share * seconds), motion };
+}
+
+/** Art direction for generated backgrounds: the reference's background colours. */
+export function backgroundArtStyle(t: ReferenceTimeline | null): string {
+  const colours = [...new Set(backgroundEvents(t).flatMap((e) => e.colors))].slice(0, 4);
+  return colours.length
+    ? `matching a palette of ${colours.join(', ')}; modern, premium, clean`
+    : 'modern, premium, clean';
+}
+
+/**
+ * Scenes for the reference's background replacements when the model named none: the reference's
+ * own description of each backdrop, redrawn (never its footage), placed at the same share.
+ */
+export function fallbackBackgrounds(
+  t: ReferenceTimeline | null,
+): { share: number; scene: string; ref: number }[] {
+  if (!t) return [];
+  const len = referenceLength(t);
+  return t.events
+    .map((e, ref) => ({ e, ref }))
+    .filter(({ e }) => e.technique === 'backgroundReplace')
+    .slice(0, 3)
+    .map(({ e, ref }) => ({
+      share: e.at / len,
+      scene: `a backdrop like this one: ${e.description}`.slice(0, 200),
+      ref,
+    }));
 }

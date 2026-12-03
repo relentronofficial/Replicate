@@ -179,6 +179,10 @@ export const contentDnas = pgTable('content_dnas', {
   schemaVersion: integer().notNull(),
   data: jsonb().$type<ContentDNA>().notNull(),
   frames: jsonb().$type<StoredFrame[]>().notNull().default([]),
+  /** gs:// URI of the subject matte (engine 3); null when the source shows no person. */
+  mattePath: text(),
+  /** False for rows analysed before engine 3: the source is analysed again for its matte. */
+  matteChecked: boolean().notNull().default(false),
   createdAt: createdAt(),
 });
 

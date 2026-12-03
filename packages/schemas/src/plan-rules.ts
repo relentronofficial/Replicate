@@ -102,6 +102,16 @@ export function validatePlan(plan: EditPlan, ctx: { sourceDurationSec: number })
         errors.push(`${where}: overlaps overlay ${clash} (${o.at}-${o.until} s)`);
     }
   });
+  plan.backgrounds?.forEach((b, k) => {
+    const where = `backgrounds.${k}`;
+    if (b.until - b.at < 1)
+      errors.push(`${where}: shown under 1 s; keep backgrounds to 1 s or more`);
+    if (b.at >= total)
+      errors.push(`${where}: at ${b.at} s is after the Reel ends (${total.toFixed(2)} s)`);
+    const prev = plan.backgrounds?.[k - 1];
+    if (prev && b.at < prev.until - 0.01)
+      errors.push(`${where}: starts at ${b.at} s, before background ${k - 1} ends`);
+  });
   plan.sfx?.forEach((x, k) => {
     if (x.at >= total)
       errors.push(`sfx.${k}: at ${x.at} s is after the Reel ends (${total.toFixed(2)} s)`);

@@ -1,5 +1,5 @@
 import { FixtureProvider } from '@replicut/ai';
-import { PlanResult, type EditPlan } from '@replicut/schemas';
+import { PlanResult, type EditPlan, type ReferenceTimeline } from '@replicut/schemas';
 import Fastify from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
@@ -51,7 +51,7 @@ describe('plan with a model', () => {
     expect(lines.every((l) => l.endsWith('!'))).toBe(true);
     // A boom lands with the hook title.
     expect(plan.sfx).toEqual(expect.arrayContaining([{ at: cue.at, kind: 'boom', gainDb: -8 }]));
-    expect(result.aiCalls.map((c) => [c.promptRef, c.ok])).toEqual([['edit-captions@4', true]]);
+    expect(result.aiCalls.map((c) => [c.promptRef, c.ok])).toEqual([['edit-captions@5', true]]);
   });
 
   it('draws the stickers the director picks and ships them with the plan', async () => {
@@ -92,6 +92,79 @@ describe('plan with a model', () => {
     const result = PlanResult.parse(await runPlan(input, noReport, provider));
     expect(result.assets).toEqual([]);
     expect(result.editPlan.overlays?.some((o) => o.type === 'sticker') ?? false).toBe(false);
+  });
+
+  describe('background replacement (engine 3)', () => {
+    const timeline: ReferenceTimeline = {
+      summary: 'Speaker cut out over a purple studio.',
+      events: [
+        {
+          at: 0,
+          until: 6,
+          layer: 'background',
+          technique: 'backgroundReplace',
+          description: 'speaker cut out over a dark purple studio with neon lines, slow push in',
+          text: null,
+          position: 'full',
+          animation: 'slow push in',
+          colors: ['#3a1078'],
+          font: null,
+          trigger: null,
+          assetPrompt: null,
+          needsUserFootage: false,
+        },
+      ],
+    };
+
+    it('draws the backdrop the director picks and places it at that cue', async () => {
+      const input = planInput({ referenceTimeline: timeline, subjectMatte: true });
+      const base = heuristicPlan(input.styleDna, input.contentDna);
+      const provider = new FixtureProvider(() => ({
+        content: JSON.stringify({
+          ...captionReply(base),
+          backgrounds: [{ id: '0.0', scene: 'a neon purple studio', ref: 0 }],
+        }),
+      }));
+      const result = PlanResult.parse(await runPlan(input, noReport, provider));
+      expect(provider.imageRequests).toEqual([
+        expect.objectContaining({ model: 'image/one', aspectRatio: '9:16' }),
+      ]);
+      expect(provider.imageRequests[0]?.prompt).toContain('a neon purple studio');
+      expect(provider.imageRequests[0]?.prompt).toContain('#3a1078');
+      expect(result.assets.map((a) => a.id)).toEqual(['background-0']);
+      const [bg] = result.editPlan.backgrounds ?? [];
+      expect(bg).toMatchObject({ at: 0, assetId: 'background-0', motion: 'push' });
+      expect(bg!.until).toBeGreaterThan(2);
+      expect(result.editPlan.sfx).toEqual(
+        expect.arrayContaining([expect.objectContaining({ at: 0, kind: 'whoosh' })]),
+      );
+      expect(result.aiCalls.map((c) => c.promptRef)).toContain('asset-background@1');
+    });
+
+    it("redraws the reference's backdrop when the model names none", async () => {
+      const input = planInput({ referenceTimeline: timeline, subjectMatte: true });
+      const base = heuristicPlan(input.styleDna, input.contentDna);
+      const provider = new FixtureProvider(() => ({
+        content: JSON.stringify(captionReply(base)),
+      }));
+      const result = PlanResult.parse(await runPlan(input, noReport, provider));
+      expect(provider.imageRequests[0]?.prompt).toContain('dark purple studio');
+      expect(result.editPlan.backgrounds).toHaveLength(1);
+    });
+
+    it('keeps the original background without a subject matte', async () => {
+      const input = planInput({ referenceTimeline: timeline, subjectMatte: false });
+      const base = heuristicPlan(input.styleDna, input.contentDna);
+      const provider = new FixtureProvider(() => ({
+        content: JSON.stringify({
+          ...captionReply(base),
+          backgrounds: [{ id: '0.0', scene: 'a neon purple studio', ref: 0 }],
+        }),
+      }));
+      const result = PlanResult.parse(await runPlan(input, noReport, provider));
+      expect(provider.imageRequests).toEqual([]);
+      expect(result.editPlan.backgrounds).toBeUndefined();
+    });
   });
 
   it('retries a reply that drops cues, then keeps the recognised words', async () => {

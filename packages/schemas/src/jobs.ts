@@ -40,6 +40,11 @@ export const AnalyzeSrcResult = z
     contentDna: ContentDNA,
     /** ≤12 frames for the vision model (PRD 7.7). */
     frames: z.array(SampledFrame).max(12),
+    /**
+     * Subject matte (engine 3): greyscale H.264 MP4 at 15 fps, white where the person is, aligned
+     * with the source's timeline; null when no person is on screen often enough.
+     */
+    matteMp4Base64: z.string().nullable().default(null),
   })
   .meta({ title: 'AnalyzeSrcResult' });
 export type AnalyzeSrcResult = z.infer<typeof AnalyzeSrcResult>;
@@ -88,6 +93,8 @@ export const PlanInput = z.object({
   referenceTimeline: ReferenceTimeline.nullable().default(null),
   /** Instagram handle for a follow card, without the @. */
   instagramHandle: z.string().nullable().default(null),
+  /** True when source analysis produced a subject matte, so backgrounds can be replaced. */
+  subjectMatte: z.boolean().default(false),
 });
 export type PlanInput = z.infer<typeof PlanInput>;
 
@@ -99,7 +106,7 @@ export const PlanResult = z.object({
   contentDna: ContentDNA,
   /** The reference's edit timeline: new when it was decomposed in this job, else the cached one. */
   referenceTimeline: ReferenceTimeline.nullable().default(null),
-  /** Images generated for this plan (stickers), PNG with alpha, referenced by overlay assetId. */
+  /** Images generated for this plan (stickers, backgrounds), PNG, referenced by assetId. */
   assets: z
     .array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,40}$/), pngBase64: z.string().min(1) }))
     .max(8)
@@ -127,8 +134,10 @@ export const RenderInput = z.object({
   ),
   lutUrl: z.url().nullable(),
   musicUrl: z.url().nullable(),
-  /** Generated images by asset id (stickers), internal URLs. */
+  /** Generated images by asset id (stickers, backgrounds), internal URLs. */
   assetUrls: z.record(z.string(), z.url()).default({}),
+  /** Subject matte of the source (engine 3), when the plan replaces backgrounds. */
+  matteUrl: z.url().nullable().default(null),
   /** Caption look for segments whose caption style is "ref"; null renders no captions. */
   captionStyle: CaptionStyle.nullable(),
   /** Resumable upload session for the finished MP4. */

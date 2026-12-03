@@ -57,7 +57,20 @@ export const CaptionText = z.object({
     )
     .max(4)
     .default([]),
+  /** Background replacements recreating the reference's: the cue where each starts and a scene. */
+  backgrounds: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        /** The backdrop: a place or abstract scene, no people, no text, no brands. */
+        scene: z.string().min(3).max(200),
+        ref: z.number().int().nonnegative().optional(),
+      }),
+    )
+    .max(3)
+    .default([]),
 });
+export type BackgroundChoice = CaptionText['backgrounds'][number];
 export type TitleChoice = CaptionText['titles'][number];
 export type StampChoice = CaptionText['stamps'][number];
 export type StickerChoice = CaptionText['stickers'][number];
@@ -139,9 +152,10 @@ export async function writeCaptions(
   titles: TitleChoice[];
   stamps: StampChoice[];
   stickers: StickerChoice[];
+  backgrounds: BackgroundChoice[];
 }> {
   const refs = cueRefs(plan);
-  if (refs.length === 0) return { plan, titles: [], stamps: [], stickers: [] };
+  if (refs.length === 0) return { plan, titles: [], stamps: [], stickers: [], backgrounds: [] };
   const { data } = await ai.run({
     promptId: 'edit-captions',
     schema: CaptionText,
@@ -157,9 +171,12 @@ export async function writeCaptions(
       const ids = new Set(text.cues.map((c) => c.id));
       const missing = refs.filter((r) => !ids.has(r.id)).map((r) => r.id);
       const errors = missing.length ? [`missing cues: ${missing.join(', ')}`] : [];
-      const unknown = [...text.titles, ...text.stamps, ...text.stickers].filter(
-        (t) => !refs.some((r) => r.id === t.id),
-      );
+      const unknown = [
+        ...text.titles,
+        ...text.stamps,
+        ...text.stickers,
+        ...text.backgrounds,
+      ].filter((t) => !refs.some((r) => r.id === t.id));
       if (unknown.length)
         errors.push(`titles or stamps name unknown cues: ${unknown.map((t) => t.id).join(', ')}`);
       try {
@@ -175,5 +192,6 @@ export async function writeCaptions(
     titles: data.titles,
     stamps: data.stamps,
     stickers: data.stickers,
+    backgrounds: data.backgrounds,
   };
 }

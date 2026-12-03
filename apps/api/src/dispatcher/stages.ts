@@ -229,10 +229,11 @@ export function analyzeSrcStage(deps: StageDeps): StageHooks {
     async prepare(job) {
       const ctx = await loadContext(db, job);
       const [cached] = await db
-        .select({ id: contentDnas.id })
+        .select({ id: contentDnas.id, matteChecked: contentDnas.matteChecked })
         .from(contentDnas)
         .where(eq(contentDnas.assetId, ctx.sourceAsset.id));
-      if (cached) return { skip: true };
+      // Rows from before engine 3 are analysed again once, for the subject matte.
+      if (cached?.matteChecked) return { skip: true };
       const input: AnalyzeSrcInput = {
         mediaUrl: deps.storage.internalReadUrl(fromGsUri(ctx.sourceAsset.gcsPath)),
       };
@@ -242,6 +243,24 @@ export function analyzeSrcStage(deps: StageDeps): StageHooks {
     async persist(tx, job, output) {
       const result = parseResult(AnalyzeSrcResult, output, 'analyze_src result');
       const ctx = await loadContext(tx, job);
+      const storeMatte = async (contentId: string) => {
+        if (!result.matteMp4Base64) return null;
+        const ref = { bucket: deps.assetsBucket, key: `mattes/${contentId}.mp4` };
+        await deps.storage.put(ref, Buffer.from(result.matteMp4Base64, 'base64'), 'video/mp4');
+        return toGsUri(ref);
+      };
+      const [existing] = await tx
+        .select({ id: contentDnas.id })
+        .from(contentDnas)
+        .where(eq(contentDnas.assetId, ctx.sourceAsset.id));
+      if (existing) {
+        // Re-analysed for the matte only: keep the ContentDNA the planner already labelled.
+        await tx
+          .update(contentDnas)
+          .set({ mattePath: await storeMatte(existing.id), matteChecked: true })
+          .where(eq(contentDnas.id, existing.id));
+        return;
+      }
       const [row] = await tx
         .insert(contentDnas)
         .values({
@@ -253,7 +272,10 @@ export function analyzeSrcStage(deps: StageDeps): StageHooks {
         .returning();
       if (!row) throw new Error('insert content_dna returned no row');
       const frames = await storeFrames(deps, `frames/content/${row.id}`, result.frames);
-      await tx.update(contentDnas).set({ frames }).where(eq(contentDnas.id, row.id));
+      await tx
+        .update(contentDnas)
+        .set({ frames, mattePath: await storeMatte(row.id), matteChecked: true })
+        .where(eq(contentDnas.id, row.id));
     },
   };
 }
@@ -301,6 +323,7 @@ export function planStage(deps: StageDeps): StageHooks {
           : deps.storage.internalReadUrl(fromGsUri(ctx.referenceAsset.gcsPath)),
         referenceTimeline: style.timeline ?? null,
         instagramHandle: ctx.project.instagramHandle ?? null,
+        subjectMatte: content.mattePath !== null,
       };
       return { input };
     },
@@ -376,19 +399,18 @@ export function renderStage(deps: StageDeps): StageHooks {
         lutUrl: lut ? deps.storage.internalReadUrl(fromGsUri(lut)) : null,
         musicUrl: null,
         assetUrls: Object.fromEntries(
-          (plan.overlays ?? []).flatMap((o) =>
-            o.type === 'sticker'
-              ? [
-                  [
-                    o.assetId,
-                    deps.storage.internalReadUrl(
-                      generatedAssetRef(deps, ctx.generation.id, o.assetId),
-                    ),
-                  ],
-                ]
-              : [],
-          ),
+          [
+            ...(plan.overlays ?? []).flatMap((o) => (o.type === 'sticker' ? [o.assetId] : [])),
+            ...(plan.backgrounds ?? []).map((b) => b.assetId),
+          ].map((id) => [
+            id,
+            deps.storage.internalReadUrl(generatedAssetRef(deps, ctx.generation.id, id)),
+          ]),
         ),
+        matteUrl:
+          plan.backgrounds?.length && content.mattePath
+            ? deps.storage.internalReadUrl(fromGsUri(content.mattePath))
+            : null,
         captionStyle: captionStyleFor(style.data.captions),
         outputUploadUrl: upload.uploadUrl,
       };

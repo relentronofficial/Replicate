@@ -67,7 +67,9 @@ describe('edit director (reference timeline to plan)', () => {
     const brief = referenceBrief(timeline);
     expect(brief).toContain('#0 [0.5-2.0 s, 1%] typewriterTitle "CUSTOMER DATA"');
     expect(brief).toContain('#4 [27.0-32.0 s, 73%] stamp "DISCLAIMER"');
-    expect(brief).not.toContain('backgroundReplace');
+    // Backgrounds are briefed (engine 3); cuts and colour are not.
+    expect(brief).toMatch(/#\d+ \[[\d.]+-[\d.]+ s, \d+%\] backgroundReplace/);
+    expect(brief).not.toContain('particles');
     expect(referenceBrief(null)).toBe('(no reference timeline)');
   });
 

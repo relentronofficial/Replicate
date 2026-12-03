@@ -118,7 +118,7 @@ const deps = () => ({
 });
 
 const analyzeSrcOk: JobHandler = async () => {
-  const result: AnalyzeSrcResult = { contentDna: contentFixture, frames: [] };
+  const result: AnalyzeSrcResult = { contentDna: contentFixture, frames: [], matteMp4Base64: null };
   return result;
 };
 
@@ -214,6 +214,7 @@ describe('analyze_src stage', () => {
       const result: AnalyzeSrcResult = {
         contentDna: contentFixture,
         frames: [{ t: 1, jpegBase64: tinyJpeg }],
+        matteMp4Base64: Buffer.from('matte').toString('base64'),
       };
       return result;
     };
@@ -234,6 +235,47 @@ describe('analyze_src stage', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.data).toEqual(contentFixture);
     expect(rows[0]!.frames).toHaveLength(1);
+    // Engine 3: the subject matte is stored beside the ContentDNA.
+    expect(rows[0]!.matteChecked).toBe(true);
+    expect(rows[0]!.mattePath).toMatch(/^gs:\/\/.+\/mattes\/.+\.mp4$/);
+    expect(await storage.size(fromGsUri(rows[0]!.mattePath!))).toBe(5);
+  });
+
+  it('analyses a source from before engine 3 once more, for its matte only', async () => {
+    let calls = 0;
+    const p = await project('d'.repeat(64));
+    const [proj] = await handle.db.select().from(projects).where(eq(projects.id, p.projectId));
+    const labelled = { ...contentFixture, keyPhrases: ['labelled'] };
+    await handle.db.insert(contentDnas).values({
+      workspaceId: LOCAL_WORKSPACE_ID,
+      assetId: proj!.sourceAssetId,
+      schemaVersion: 1,
+      data: labelled,
+    });
+    const analyzeSrc: JobHandler = async () => {
+      calls++;
+      const result: AnalyzeSrcResult = {
+        contentDna: contentFixture,
+        frames: [],
+        matteMp4Base64: null,
+      };
+      return result;
+    };
+    for (let v = 0; v < 2; v++) {
+      await pipeline.createGeneration({ workspaceId: LOCAL_WORKSPACE_ID, projectId: p.projectId });
+      await dispatcher(
+        async () => ({ styleDna: styleFixture, frames: [], lutCube: null }),
+        analyzeSrc,
+      ).drain();
+    }
+    expect(calls).toBe(1);
+    const rows = await handle.db
+      .select()
+      .from(contentDnas)
+      .where(eq(contentDnas.assetId, proj!.sourceAssetId));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.data).toEqual(labelled);
+    expect(rows[0]!).toMatchObject({ matteChecked: true, mattePath: null });
   });
 });
 

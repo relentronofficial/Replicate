@@ -11,6 +11,7 @@ import {
   type ChatProvider,
   type StampChoice,
   type StickerChoice,
+  type BackgroundChoice,
   type TitleChoice,
 } from '@replicut/ai';
 import {
@@ -22,9 +23,21 @@ import {
   type PlanResult,
 } from '@replicut/schemas';
 import type { FastifyInstance } from 'fastify';
-import { generateStickers, type GeneratedSticker } from './assets.js';
+import {
+  generateBackgrounds,
+  generateStickers,
+  type GeneratedBackground,
+  type GeneratedSticker,
+} from './assets.js';
 import { decompose } from './decompose.js';
-import { referenceBrief, stickerArtStyle, titleCountFromReference } from './director.js';
+import {
+  backgroundArtStyle,
+  backgroundEvents,
+  fallbackBackgrounds,
+  referenceBrief,
+  stickerArtStyle,
+  titleCountFromReference,
+} from './director.js';
 import { PlanImpossible, heuristicPlan } from './heuristic.js';
 import { decorate, ruleTitles, titleCountFor } from './motion.js';
 
@@ -142,6 +155,7 @@ export async function runPlan(
   let titles: TitleChoice[] | null = null;
   let stamps: StampChoice[] = [];
   let stickerChoices: StickerChoice[] = [];
+  let backgroundChoices: BackgroundChoice[] = [];
   const seconds = planDurationSec(editPlan);
   // With the reference timeline, as many titles as the reference has per second.
   const titleCount = referenceTimeline
@@ -162,14 +176,23 @@ export async function runPlan(
       if (written.titles.length) titles = written.titles;
       stamps = written.stamps;
       stickerChoices = written.stickers;
+      backgroundChoices = written.backgrounds;
     } catch (err) {
       if (!(err instanceof AiError)) throw err;
     }
   }
+  // Engine 3: backdrops for the reference's background replacements (needs the subject matte).
+  const wantBackgrounds =
+    input.subjectMatte && backgroundEvents(referenceTimeline).length > 0
+      ? backgroundChoices.length
+        ? backgroundChoices.map((b) => ({ cue: b.id, scene: b.scene, ref: b.ref }))
+        : fallbackBackgrounds(referenceTimeline)
+      : [];
   // Engine 4: draw the stickers the director asked for.
   let generated: GeneratedSticker[] = [];
+  let backdrops: GeneratedBackground[] = [];
   const imageCalls: AiCallLog[] = [];
-  if (provider && stickerChoices.length) {
+  if (provider && (stickerChoices.length || wantBackgrounds.length)) {
     await report('writing_plan', 80);
     const images = new AiService({
       provider,
@@ -177,6 +200,11 @@ export async function runPlan(
       prompts,
       budgetUsd: IMAGE_BUDGET_USD,
     });
+    backdrops = await generateBackgrounds(
+      images,
+      wantBackgrounds,
+      backgroundArtStyle(referenceTimeline),
+    );
     generated = await generateStickers(images, stickerChoices, stickerArtStyle(referenceTimeline));
     imageCalls.push(...images.calls);
   }
@@ -190,6 +218,12 @@ export async function runPlan(
       stamps,
       handle: input.instagramHandle,
       stickers: generated.map((g) => ({ id: g.choice.id, assetId: g.id, ref: g.choice.ref })),
+      backgrounds: backdrops.map((b) => ({
+        ...(b.cue !== undefined ? { id: b.cue } : {}),
+        ...(b.share !== undefined ? { share: b.share } : {}),
+        assetId: b.id,
+        ref: b.ref,
+      })),
     },
   );
   await report('writing_plan', 100);
@@ -198,9 +232,13 @@ export async function runPlan(
     styleDna: style,
     contentDna: content,
     referenceTimeline,
-    // Only the stickers the plan uses travel to storage.
-    assets: generated
-      .filter((g) => editPlan.overlays?.some((o) => o.type === 'sticker' && o.assetId === g.id))
+    // Only the images the plan uses travel to storage.
+    assets: [...backdrops, ...generated]
+      .filter(
+        (g) =>
+          editPlan.overlays?.some((o) => o.type === 'sticker' && o.assetId === g.id) ||
+          editPlan.backgrounds?.some((b) => b.assetId === g.id),
+      )
       .map(({ id, pngBase64 }) => ({ id, pngBase64 })),
     aiCalls: [...decomposeCalls, ...(ai?.calls ?? []), ...imageCalls],
   };

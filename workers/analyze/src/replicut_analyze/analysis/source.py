@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from replicut_analyze.analysis import asr, faces, media, shots, speech
+from replicut_analyze.analysis import asr, faces, matte, media, shots, speech
 from replicut_analyze.analysis.reference import vision_frames
 from replicut_analyze.schemas import ContentDNA
 
@@ -24,6 +24,8 @@ def _no_step(step: str, pct: int) -> None:
 class SourceAnalysis:
     content_dna: ContentDNA
     frames: list[tuple[float, str]]
+    #: Subject matte MP4 (engine 3), or None when no person is on screen often enough.
+    matte_mp4: bytes | None = None
 
 
 def analyze_source(
@@ -66,6 +68,14 @@ def analyze_source(
     face_frames, face_times = media.frames(path, info, fps=5, width=320)
     track = faces.detect_faces(face_frames, face_times)
 
+    matte_mp4: bytes | None = None
+    # Cut the speaker out only when a face is on screen in a good share of the video.
+    if face_times and len(track) / len(face_times) >= 0.3:
+        on_step("cutting_out_subject", 82)
+        matte_path = path.with_name("matte.mp4")
+        if matte.subject_matte(path, info, matte_path):
+            matte_mp4 = matte_path.read_bytes()
+
     on_step("sampling_frames", 90)
     dna = ContentDNA.model_validate(
         {
@@ -83,5 +93,7 @@ def analyze_source(
         }
     )
     return SourceAnalysis(
-        content_dna=dna, frames=vision_frames(path, info, shot_list, MAX_FRAMES_FOR_VISION)
+        content_dna=dna,
+        frames=vision_frames(path, info, shot_list, MAX_FRAMES_FOR_VISION),
+        matte_mp4=matte_mp4,
     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -104,6 +105,9 @@ def _analyze_src(delivery: JobDelivery, report: Callable[[str, int], None]) -> B
                 mode="json", by_alias=True, exclude_none=True
             ),
             "frames": [{"t": t, "jpegBase64": b64} for t, b64 in result.frames],
+            "matteMp4Base64": base64.b64encode(result.matte_mp4).decode()
+            if result.matte_mp4
+            else None,
         }
     )
 
@@ -144,4 +148,6 @@ def run_job(job_type: str, body: dict[str, object]) -> dict[str, object] | JSONR
         return _failure(
             500, "ANALYSIS_FAILED", f"{type(err).__name__}: {err}"[:300], retryable=True
         )
-    return result.model_dump(mode="json", by_alias=True, exclude_none=True)
+    body = result.model_dump(mode="json", by_alias=True, exclude_none=True)
+    # Top-level nullable results (lutCube, matteMp4Base64) are sent as explicit nulls.
+    return {**{k: None for k in type(result).model_fields}, **body}

@@ -32,6 +32,13 @@
         "$ref": "#/$defs/Overlay"
       }
     },
+    "backgrounds": {
+      "maxItems": 6,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BackgroundSwap"
+      }
+    },
     "sfx": {
       "maxItems": 120,
       "type": "array",
@@ -606,6 +613,38 @@
         "position",
         "size",
         "animation"
+      ],
+      "additionalProperties": false
+    },
+    "BackgroundSwap": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "number",
+          "minimum": 0
+        },
+        "until": {
+          "type": "number",
+          "minimum": 0
+        },
+        "assetId": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,40}$"
+        },
+        "motion": {
+          "type": "string",
+          "enum": [
+            "still",
+            "push",
+            "drift"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "until",
+        "assetId",
+        "motion"
       ],
       "additionalProperties": false
     },

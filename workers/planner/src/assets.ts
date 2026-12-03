@@ -65,3 +65,67 @@ export async function generateStickers(
   }
   return out;
 }
+
+export interface GeneratedBackground {
+  id: string;
+  /** Cue where it starts (the model's choice), or the share of the video (fallback). */
+  cue?: string;
+  share?: number;
+  ref?: number | undefined;
+  pngBase64: string;
+}
+
+/** Fits a generated image to a 720x1280 PNG (the renderer scales and moves it to 1080x1920). */
+export async function fitVertical(image: Buffer): Promise<Buffer> {
+  const dir = await mkdtemp(join(tmpdir(), 'background-'));
+  try {
+    const input = join(dir, 'in');
+    const output = join(dir, 'out.png');
+    await writeFile(input, image);
+    await run('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      '-i',
+      input,
+      '-vf',
+      'scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,format=rgb24',
+      '-frames:v',
+      '1',
+      output,
+    ]);
+    return await readFile(output);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Engine 3: draws the backdrops the speaker is cut out onto. A backdrop that cannot be drawn is
+ * skipped; the speaker stays in their own footage there.
+ */
+export async function generateBackgrounds(
+  ai: AiService,
+  choices: { cue?: string; share?: number; scene: string; ref?: number | undefined }[],
+  style: string,
+): Promise<GeneratedBackground[]> {
+  const out: GeneratedBackground[] = [];
+  for (const [k, c] of choices.entries()) {
+    try {
+      const dataUrl = await ai.image('asset-background', { scene: c.scene, style }, '9:16');
+      const raw = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+      const png = await fitVertical(raw);
+      out.push({
+        id: `background-${k}`,
+        ...(c.cue !== undefined ? { cue: c.cue } : {}),
+        ...(c.share !== undefined ? { share: c.share } : {}),
+        ref: c.ref,
+        pngBase64: png.toString('base64'),
+      });
+    } catch (err) {
+      if (err instanceof AiError && err.code === 'AI_BUDGET_EXCEEDED') break;
+      if (!(err instanceof AiError)) console.error('background failed', String(err).slice(0, 200));
+    }
+  }
+  return out;
+}

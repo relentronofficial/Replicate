@@ -9,6 +9,7 @@ import {
   type TitleLook,
 } from '@replicut/schemas';
 import {
+  backgroundStyleFrom,
   stickerStyleFrom,
   hasFollowCard,
   hasRunningCaptions,
@@ -27,6 +28,8 @@ export interface Direction {
   handle?: string | null;
   /** Generated stickers: the cue they illustrate, their asset id and the reference event. */
   stickers?: { id: string; assetId: string; ref?: number | undefined }[];
+  /** Generated backdrops: the cue where each starts (or share of the video), asset id, reference event. */
+  backgrounds?: { id?: string; share?: number; assetId: string; ref?: number | undefined }[];
 }
 
 type Sfx = NonNullable<EditPlan['sfx']>[number];
@@ -120,7 +123,13 @@ export function decorate(
   choices: TitleChoice[],
   direction: Direction = {},
 ): EditPlan {
-  const { timeline = null, stamps = [], handle = null, stickers = [] } = direction;
+  const {
+    timeline = null,
+    stamps = [],
+    handle = null,
+    stickers = [],
+    backgrounds: backdrops = [],
+  } = direction;
   const starts = segmentStarts(plan);
   const total = planDurationSec(plan);
   const colour = titleColour(style);
@@ -209,6 +218,24 @@ export function decorate(
     }
   }
   overlays.sort((a, b) => a.at - b.at);
+
+  // Background replacements, in order, each until the next one starts.
+  const backgrounds: NonNullable<EditPlan['backgrounds']> = [];
+  if (timeline) {
+    const placed = backdrops
+      .map((b) => ({ ...b, at: b.id !== undefined ? cueAt(b.id) : (b.share ?? 0) * total }))
+      .filter((b): b is typeof b & { at: number } => b.at !== null)
+      .sort((a, b) => a.at - b.at);
+    placed.forEach((b, k) => {
+      const ref = b.ref !== undefined ? timeline.events[b.ref] : undefined;
+      const { length, motion } = backgroundStyleFrom(timeline, ref, total);
+      const prev = backgrounds.at(-1);
+      const at = r3(Math.max(b.at, prev ? prev.until : 0));
+      const next = placed[k + 1]?.at ?? total;
+      const until = r3(Math.min(at + length, next, total - 0.05));
+      if (until - at >= 1.5) backgrounds.push({ at, until, assetId: b.assetId, motion });
+    });
+  }
   // Running captions only when the reference has them; otherwise the titles carry the text.
   const dropCaptions = timeline !== null && !hasRunningCaptions(timeline);
 
@@ -259,6 +286,7 @@ export function decorate(
 
   // Sound design.
   const sfx: Sfx[] = [];
+  for (const b of backgrounds) sfx.push({ at: b.at, kind: 'whoosh', gainDb: -12 });
   for (const o of overlays)
     if (o.type === 'sticker')
       sfx.push({ at: o.at, kind: o.animation === 'drop' ? 'whoosh' : 'pop', gainDb: -10 });
@@ -300,6 +328,7 @@ export function decorate(
     ...plan,
     segments,
     ...(overlays.length ? { overlays } : {}),
+    ...(backgrounds.length ? { backgrounds } : {}),
     ...(spaced.length ? { sfx: spaced } : {}),
   });
 }

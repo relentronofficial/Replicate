@@ -55,5 +55,6 @@ export const planInput = (over: Partial<PlanInput> = {}): PlanInput => ({
   referenceVideoUrl: null,
   referenceTimeline: null,
   instagramHandle: null,
+  subjectMatte: false,
   ...over,
 });
