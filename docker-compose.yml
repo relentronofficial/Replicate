@@ -142,9 +142,9 @@ services:
       PORT: '8002'
       # Without a key the planner runs offline: no model calls, deterministic labels and plan.
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      # Without a fal.ai key, B-roll and backgrounds stay stills (no image-to-video).
+      # Image-to-video: fal.ai's Kling with FAL_KEY, then OpenRouter's video models.
       FAL_KEY: ${FAL_KEY:-}
-      VIDEO_MODEL: ${VIDEO_MODEL:-}
+      VIDEO_MODELS: ${VIDEO_MODELS:-}
       VIDEO_MAX_CLIPS: ${VIDEO_MAX_CLIPS:-3}
       VIDEO_BUDGET_USD: ${VIDEO_BUDGET_USD:-1.5}
     ports: ['8002:8002']

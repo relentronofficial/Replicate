@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { FixtureProvider, FixtureVideoProvider } from '@replicut/ai';
+import { FixtureProvider, FixtureVideoProvider, falRoute } from '@replicut/ai';
 import { PlanResult, type EditPlan, type ReferenceTimeline } from '@replicut/schemas';
 import Fastify from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -259,7 +259,9 @@ describe('plan with a model', () => {
       '-',
     ]);
     const video = new FixtureVideoProvider(async () => clip);
-    const result = PlanResult.parse(await runPlan(input, noReport, provider, video));
+    const result = PlanResult.parse(
+      await runPlan(input, noReport, provider, [falRoute(video, 'kling/v4/flash/image-to-video')]),
+    );
     expect(video.requests).toHaveLength(1);
     expect(video.requests[0]?.imageUrl).toMatch(/^data:image\/jpeg;base64,/);
     expect(video.requests[0]?.prompt).toContain('a glass sales funnel on a desk');
@@ -282,7 +284,11 @@ describe('plan with a model', () => {
     const failing = new FixtureVideoProvider(async () => {
       throw new Error('fal 500');
     });
-    const still = PlanResult.parse(await runPlan(input, noReport, provider, failing));
+    const still = PlanResult.parse(
+      await runPlan(input, noReport, provider, [
+        falRoute(failing, 'kling/v4/flash/image-to-video'),
+      ]),
+    );
     expect(still.assets[0]?.mp4Base64).toBeNull();
     expect(still.editPlan.broll?.[0]?.animated).toBeUndefined();
     expect(still.aiCalls.find((c) => c.promptRef === 'asset-motion@1')).toMatchObject({

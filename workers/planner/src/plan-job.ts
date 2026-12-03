@@ -1,8 +1,6 @@
 import {
   AiError,
   AiService,
-  DEFAULT_VIDEO_MODEL,
-  FalVideoProvider,
   ModelRouter,
   OpenRouterProvider,
   PromptRegistry,
@@ -16,7 +14,8 @@ import {
   type BackgroundChoice,
   type BrollChoice,
   type TitleChoice,
-  type VideoGenProvider,
+  type VideoRoute,
+  videoRoutes,
 } from '@replicut/ai';
 import {
   JobDelivery,
@@ -67,13 +66,19 @@ export const envProvider: ProviderFactory = () => {
   return apiKey ? new OpenRouterProvider({ apiKey }) : null;
 };
 
-/** Image-to-video provider for a job: fal.ai when FAL_KEY is set, otherwise stills only. */
-export type VideoFactory = () => VideoGenProvider | null;
+/**
+ * Image-to-video routes for a job: fal.ai's Kling when FAL_KEY is set, then OpenRouter's video
+ * models with the OpenRouter key; none means stills with a camera move.
+ */
+export type VideoFactory = () => VideoRoute[];
 
-export const envVideo: VideoFactory = () => {
-  const apiKey = process.env['FAL_KEY'];
-  return apiKey ? new FalVideoProvider({ apiKey }) : null;
-};
+export const envVideo: VideoFactory = () =>
+  videoRoutes({
+    falKey: process.env['FAL_KEY'],
+    openRouterKey: process.env['OPENROUTER_API_KEY'],
+    models: process.env['VIDEO_MODELS'],
+    falModel: process.env['VIDEO_MODEL'],
+  });
 
 const prompts = new PromptRegistry();
 /** Per-generation model spend cap (PRD 7.7: about INR 15). */
@@ -82,8 +87,7 @@ const BUDGET_USD = Number(process.env['AI_BUDGET_USD'] ?? '0.18');
 const DECOMPOSE_BUDGET_USD = Number(process.env['AI_DECOMPOSE_BUDGET_USD'] ?? '0.8');
 /** Sticker drawing spend cap per Reel (engine 4). */
 const IMAGE_BUDGET_USD = Number(process.env['AI_IMAGE_BUDGET_USD'] ?? '0.6');
-/** Image-to-video: model, clips per Reel and spend cap per Reel (engine 4, motion). */
-const VIDEO_MODEL = process.env['VIDEO_MODEL'] || DEFAULT_VIDEO_MODEL;
+/** Image-to-video: clips per Reel and spend cap per Reel (engine 4, motion). */
 const VIDEO_MAX_CLIPS = Number(process.env['VIDEO_MAX_CLIPS'] ?? '3');
 const VIDEO_BUDGET_USD = Number(process.env['VIDEO_BUDGET_USD'] ?? '1.5');
 
@@ -104,7 +108,7 @@ export async function runPlan(
   input: PlanInput,
   report: Report,
   provider: ChatProvider | null,
-  video: VideoGenProvider | null = null,
+  video: VideoRoute[] = [],
 ): Promise<PlanResult> {
   const ai = provider
     ? new AiService({
@@ -243,10 +247,9 @@ export async function runPlan(
     ...cutaways.filter((b) => b.cue !== undefined).map((b) => ({ ...b, kind: 'broll' as const })),
     ...backdrops.map((b) => ({ ...b, kind: 'background' as const })),
   ];
-  if (video && plates.length && VIDEO_MAX_CLIPS > 0) {
+  if (video.length && plates.length && VIDEO_MAX_CLIPS > 0) {
     await report('animating_broll', 85);
     const animated = await animatePlates(video, plates, {
-      model: VIDEO_MODEL,
       maxClips: VIDEO_MAX_CLIPS,
       budgetUsd: VIDEO_BUDGET_USD,
       seconds: 5,

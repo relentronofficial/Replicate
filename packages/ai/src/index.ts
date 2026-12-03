@@ -34,8 +34,16 @@ export {
   type TitleChoice,
 } from './plan.js';
 export {
+  DEFAULT_OPENROUTER_VIDEO_MODELS,
   DEFAULT_VIDEO_MODEL,
   FalVideoProvider,
+  OpenRouterVideoProvider,
+  falRoute,
+  openRouterRoute,
+  openRouterSeconds,
+  videoRoutes,
+  type OpenRouterVideoOptions,
+  type VideoRoute,
   FixtureVideoProvider,
   clipSeconds,
   estimateCostUsd,

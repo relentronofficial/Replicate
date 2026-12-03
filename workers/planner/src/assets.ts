@@ -1,13 +1,5 @@
 import type { PromptRegistry } from '@replicut/ai';
-import {
-  AiError,
-  clipSeconds,
-  estimateCostUsd,
-  render,
-  type AiService,
-  type StickerChoice,
-  type VideoGenProvider,
-} from '@replicut/ai';
+import { AiError, render, type AiService, type StickerChoice, type VideoRoute } from '@replicut/ai';
 import type { AiCallLog } from '@replicut/schemas';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -145,7 +137,6 @@ export async function generatePlates(
 }
 
 export interface AnimateOptions {
-  model: string;
   /** Most clips per Reel; the rest stay stills with a camera move. */
   maxClips: number;
   budgetUsd: number;
@@ -175,60 +166,68 @@ async function jpegDataUri(png: Buffer): Promise<string> {
  * budget, and any whose generation fails, stay stills. Returns MP4s by plate id.
  */
 export async function animatePlates(
-  video: VideoGenProvider,
+  routes: VideoRoute[],
   plates: (GeneratedBackground & { kind: 'background' | 'broll' })[],
   opts: AnimateOptions,
 ): Promise<{ clips: Map<string, Buffer>; calls: AiCallLog[] }> {
   const prompt = opts.prompts.get('asset-motion');
+  const clips = new Map<string, Buffer>();
+  const calls: AiCallLog[] = [];
+  const first = routes[0];
+  if (!first) return { clips, calls };
+  // Budget on the first route's price: fallbacks only run when it fails.
   const chosen: typeof plates = [];
   let planned = 0;
   for (const p of plates) {
     if (chosen.length >= opts.maxClips) break;
-    const cost = estimateCostUsd(opts.model, opts.seconds) ?? 0;
+    const cost = first.estimateUsd(opts.seconds);
     if (planned + cost > opts.budgetUsd) break;
     planned += cost;
     chosen.push(p);
   }
-  const clips = new Map<string, Buffer>();
-  const calls: AiCallLog[] = [];
   await Promise.all(
     chosen.map(async (p) => {
-      const started = Date.now();
-      const base = {
-        role: prompt.role,
-        modelId: opts.model,
-        promptRef: prompt.ref,
-        tokensIn: null,
-        tokensOut: null,
+      const vars = {
+        scene: p.scene,
+        camera: p.kind === 'background' ? 'a very slow push in' : 'a slow dolly or parallax move',
       };
-      try {
-        const vars = {
-          scene: p.scene,
-          camera: p.kind === 'background' ? 'a very slow push in' : 'a slow dolly or parallax move',
+      const imageUrl = await jpegDataUri(Buffer.from(p.pngBase64, 'base64'));
+      // Each route in turn (fal Kling, then OpenRouter Veo, Seedance, Wan, ...) until one works.
+      for (const route of routes) {
+        const started = Date.now();
+        const base = {
+          role: prompt.role,
+          modelId: route.model,
+          promptRef: prompt.ref,
+          tokensIn: null,
+          tokensOut: null,
         };
-        const res = await video.animate({
-          model: opts.model,
-          imageUrl: await jpegDataUri(Buffer.from(p.pngBase64, 'base64')),
-          prompt: `${render(prompt.system, vars)}\n\n${render(prompt.user, vars)}`,
-          seconds: clipSeconds(opts.model, opts.seconds),
-          timeoutMs: opts.timeoutMs,
-        });
-        clips.set(p.id, await normaliseClip(res.mp4));
-        calls.push({
-          ...base,
-          costUsd: res.costUsd,
-          latencyMs: Date.now() - started,
-          ok: true,
-          error: null,
-        });
-      } catch (err) {
-        calls.push({
-          ...base,
-          costUsd: null,
-          latencyMs: Date.now() - started,
-          ok: false,
-          error: String(err).slice(0, 300),
-        });
+        try {
+          const res = await route.provider.animate({
+            model: route.model,
+            imageUrl,
+            prompt: `${render(prompt.system, vars)}\n\n${render(prompt.user, vars)}`,
+            seconds: route.seconds(opts.seconds),
+            timeoutMs: opts.timeoutMs,
+          });
+          clips.set(p.id, await normaliseClip(res.mp4));
+          calls.push({
+            ...base,
+            costUsd: res.costUsd,
+            latencyMs: Date.now() - started,
+            ok: true,
+            error: null,
+          });
+          return;
+        } catch (err) {
+          calls.push({
+            ...base,
+            costUsd: null,
+            latencyMs: Date.now() - started,
+            ok: false,
+            error: String(err).slice(0, 300),
+          });
+        }
       }
     }),
   );
