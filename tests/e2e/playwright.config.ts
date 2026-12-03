@@ -19,5 +19,8 @@ export default defineConfig({
         }
       : {}),
     ...devices['Desktop Chrome'],
+    // HTTP/3 to the demo VM fails intermittently from CI runners (ERR_QUIC_PROTOCOL_ERROR);
+    // HTTP/2 over TCP tests the same app.
+    launchOptions: { args: ['--disable-quic'] },
   },
 });
