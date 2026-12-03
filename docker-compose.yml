@@ -1,0 +1,180 @@
+# Local stack for the lean MVP (see CLAUDE.md). Start with: docker compose up --build
+name: replicut
+
+x-node-healthcheck: &node-healthcheck
+  interval: 3s
+  timeout: 3s
+  retries: 20
+  start_period: 5s
+
+services:
+  postgres:
+    restart: unless-stopped
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: replicut
+      POSTGRES_PASSWORD: replicut
+      POSTGRES_DB: replicut
+    ports: ['5432:5432']
+    volumes: ['pgdata:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'replicut', '-d', 'replicut']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Local stand-in for Cloud Storage.
+  storage:
+    restart: unless-stopped
+    image: fsouza/fake-gcs-server:1.52
+    command:
+      - -scheme=http
+      - -port=4443
+      - -external-url=http://localhost:4443
+      - -backend=filesystem
+      - -filesystem-root=/storage
+    ports: ['4443:4443']
+    volumes: ['gcsdata:/storage']
+
+  # One-shot: apply migrations and seed, then exit.
+  migrate:
+    build: { context: ., dockerfile: docker/node.Dockerfile, target: migrate }
+    environment:
+      DATABASE_URL: postgres://replicut:replicut@postgres:5432/replicut
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: 'no'
+
+  api:
+    restart: unless-stopped
+    build: { context: ., dockerfile: docker/node.Dockerfile, target: api }
+    environment:
+      DATABASE_URL: postgres://replicut:replicut@postgres:5432/replicut
+      PORT: '4000'
+      STORAGE_URL: http://storage:4443
+      STORAGE_PUBLIC_URL: http://localhost:4443
+      UPLOADS_BUCKET: replicut-uploads
+    ports: ['4000:4000']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      storage: { condition: service_started }
+    healthcheck:
+      <<: *node-healthcheck
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:4000/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+
+  # Local stand-in for Cloud Tasks: claims jobs and pushes them to the workers.
+  dispatcher:
+    restart: unless-stopped
+    build: { context: ., dockerfile: docker/node.Dockerfile, target: dispatcher }
+    environment:
+      DATABASE_URL: postgres://replicut:replicut@postgres:5432/replicut
+      PORT: '4100'
+      CALLBACK_URL: http://dispatcher:4100
+      ANALYZE_URL: http://analyze:8001
+      PLANNER_URL: http://planner:8002
+      RENDER_URL: http://render:8003
+      STORAGE_URL: http://storage:4443
+      ASSETS_BUCKET: replicut-assets
+      RENDERS_BUCKET: replicut-renders
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      analyze: { condition: service_healthy }
+      storage: { condition: service_started }
+      planner: { condition: service_healthy }
+      render: { condition: service_healthy }
+    healthcheck:
+      <<: *node-healthcheck
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:4100/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+
+  web:
+    restart: unless-stopped
+    build: { context: ., dockerfile: docker/node.Dockerfile, target: web }
+    environment:
+      API_INTERNAL_URL: http://api:4000
+      STORAGE_PUBLIC_URL: http://localhost:4443
+      STORAGE_INTERNAL_URL: http://storage:4443
+    ports: ['3000:3000']
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      <<: *node-healthcheck
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+
+  analyze:
+    restart: unless-stopped
+    build: { context: workers/analyze }
+    environment:
+      # openrouter: an audio model on OpenRouter (most accurate on Tamil, docs/evaluation), then
+      # faster-whisper when it fails or OPENROUTER_API_KEY is unset. faster-whisper downloads its
+      # model from Hugging Face on first use (large-v3: ~3 GB).
+      # ASR_PROVIDER=none skips transcription (no captions).
+      ASR_PROVIDER: ${ASR_PROVIDER:-openrouter}
+      ASR_OPENROUTER_MODELS: ${ASR_OPENROUTER_MODELS:-google/gemini-3.8-flash,google/gemini-3.5-flash-lite}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      ASR_MODEL: ${ASR_MODEL:-large-v3}
+      ASR_LANGUAGE: ${ASR_LANGUAGE:-ta}
+      # Optional: names the reference's song with AudD's audio fingerprint service (12 s clip).
+      AUDD_API_TOKEN: ${AUDD_API_TOKEN:-}
+    volumes: ['asrmodels:/home/app/.cache/huggingface']
+    ports: ['8001:8001']
+    healthcheck:
+      <<: *node-healthcheck
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8001/healthz').status == 200 else 1)"
+
+  planner:
+    restart: unless-stopped
+    build: { context: ., dockerfile: docker/node.Dockerfile, target: planner }
+    environment:
+      PORT: '8002'
+      # Without a key the planner runs offline: no model calls, deterministic labels and plan.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      # Image-to-video: fal.ai's Kling with FAL_KEY, then OpenRouter's video models.
+      FAL_KEY: ${FAL_KEY:-}
+      VIDEO_MODELS: ${VIDEO_MODELS:-}
+      VIDEO_MAX_CLIPS: ${VIDEO_MAX_CLIPS:-3}
+      VIDEO_BUDGET_USD: ${VIDEO_BUDGET_USD:-1.5}
+      # Composed background music (Lyria) per Reel.
+      MUSIC_BUDGET_USD: ${MUSIC_BUDGET_USD:-0.2}
+    ports: ['8002:8002']
+    healthcheck:
+      <<: *node-healthcheck
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:8002/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+
+  render:
+    restart: unless-stopped
+    build: { context: ., dockerfile: docker/node.Dockerfile, target: render }
+    environment:
+      PORT: '8003'
+    ports: ['8003:8003']
+    healthcheck:
+      <<: *node-healthcheck
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:8003/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+
+volumes:
+  pgdata:
+  gcsdata:
+  asrmodels:

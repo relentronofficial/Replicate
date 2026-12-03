@@ -1,0 +1,195 @@
+name: Deploy (Google Cloud demo)
+
+# Temporary demo deployment: one Compute Engine VM running the Docker Compose stack behind Caddy
+# (HTTPS on <ip>.sslip.io, one shared password). Set up once with deploy/gcp/bootstrap.sh; see
+# docs/deploy-gcp.md. Runs from Actions -> Run workflow (once on the default branch) or on a push
+# whose commit message contains [deploy-gcp]. Creates billable resources.
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      asr_model:
+        description: faster-whisper model on the VM (small is fast on CPU; large-v3 is slower)
+        default: small
+
+concurrency: deploy-gcp
+
+permissions:
+  contents: read
+  id-token: write # Workload Identity Federation
+
+env:
+  REGION: asia-south1
+  ZONE: asia-south1-a
+  VM: replicut-demo
+  MACHINE: e2-standard-4
+  AR_REPO: replicut
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[deploy-gcp]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the repository secrets
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID || vars.GCP_PROJECT_ID }}
+          GCP_WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER || vars.GCP_WIF_PROVIDER }}
+          GCP_SA_EMAIL: ${{ secrets.GCP_SA_EMAIL || vars.GCP_SA_EMAIL }}
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          missing=()
+          for name in GCP_PROJECT_ID GCP_WIF_PROVIDER GCP_SA_EMAIL APP_PASSWORD OPENROUTER_API_KEY; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Missing (as repository secrets or variables): ${missing[*]}. Add them under Settings -> Secrets and variables -> Actions -> Secrets (or Variables), at repository level, not environment level. See docs/deploy-gcp.md."
+            exit 1
+          fi
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER || vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL || vars.GCP_SA_EMAIL }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Settings
+        id: s
+        run: |
+          project='${{ secrets.GCP_PROJECT_ID || vars.GCP_PROJECT_ID }}'
+          gcloud config set project "$project"
+          {
+            echo "project=$project"
+            echo "registry=${REGION}-docker.pkg.dev/${project}/${AR_REPO}"
+            echo "tag=${GITHUB_SHA::12}"
+            echo "vm_sa=replicut-vm@${project}.iam.gserviceaccount.com"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Artifact Registry
+        run: |
+          gcloud artifacts repositories describe "$AR_REPO" --location="$REGION" >/dev/null 2>&1 ||
+            gcloud artifacts repositories create "$AR_REPO" --repository-format=docker --location="$REGION" \
+              --description="Replicut demo images"
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+
+      - name: Build and push images
+        env:
+          REGISTRY: ${{ steps.s.outputs.registry }}
+          TAG: ${{ steps.s.outputs.tag }}
+        run: |
+          for target in migrate api dispatcher planner render web; do
+            docker build -q -f docker/node.Dockerfile --target "$target" -t "$REGISTRY/$target:$TAG" .
+            docker push -q "$REGISTRY/$target:$TAG"
+          done
+          docker build -q -t "$REGISTRY/analyze:$TAG" workers/analyze
+          docker push -q "$REGISTRY/analyze:$TAG"
+
+      - name: Secrets to Secret Manager
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+          FAL_KEY: ${{ secrets.FAL_KEY }}
+          AUDD_API_TOKEN: ${{ secrets.AUDD_API_TOKEN }}
+        run: |
+          put() {
+            gcloud secrets describe "$1" >/dev/null 2>&1 ||
+              gcloud secrets create "$1" --replication-policy=automatic
+            # Add a version only when the value changed.
+            if [ "$(gcloud secrets versions access latest --secret="$1" 2>/dev/null || true)" != "$2" ]; then
+              printf '%s' "$2" | gcloud secrets versions add "$1" --data-file=-
+            fi
+          }
+          put replicut-openrouter-api-key "$OPENROUTER_API_KEY"
+          put replicut-app-password "$APP_PASSWORD"
+          # Optional: animated B-roll (image-to-video). Without it the planner keeps stills.
+          if [ -n "$FAL_KEY" ]; then
+            put replicut-fal-key "$FAL_KEY"
+          else
+            echo "::notice::FAL_KEY is not set: OpenRouter's video models animate B-roll."
+          fi
+          # Optional: recognising the reference's song (audio fingerprint).
+          if [ -n "$AUDD_API_TOKEN" ]; then put replicut-audd-token "$AUDD_API_TOKEN"; fi
+
+      - name: Network (static IP and firewall)
+        id: net
+        run: |
+          gcloud compute addresses describe "$VM-ip" --region="$REGION" >/dev/null 2>&1 ||
+            gcloud compute addresses create "$VM-ip" --region="$REGION"
+          ip=$(gcloud compute addresses describe "$VM-ip" --region="$REGION" --format='value(address)')
+          { echo "ip=$ip"; echo "site=${ip//./-}.sslip.io"; } >> "$GITHUB_OUTPUT"
+          gcloud compute firewall-rules describe replicut-allow-web >/dev/null 2>&1 ||
+            gcloud compute firewall-rules create replicut-allow-web --network=default \
+              --allow=tcp:80,tcp:443 --target-tags=replicut-web --description="Replicut demo: HTTP(S) to Caddy"
+
+      - name: Create or update the VM
+        env:
+          REGISTRY: ${{ steps.s.outputs.registry }}
+          TAG: ${{ steps.s.outputs.tag }}
+          VM_SA: ${{ steps.s.outputs.vm_sa }}
+          ASR_MODEL: ${{ inputs.asr_model || 'small' }}
+        run: |
+          files="startup-script=deploy/gcp/startup.sh,compose-base=docker-compose.yml,compose-gcp=deploy/gcp/compose.gcp.yml,caddyfile=deploy/gcp/Caddyfile"
+          meta="registry=${REGISTRY},image-tag=${TAG},asr-model=${ASR_MODEL}"
+          if gcloud compute instances describe "$VM" --zone="$ZONE" >/dev/null 2>&1; then
+            gcloud compute instances add-metadata "$VM" --zone="$ZONE" --metadata-from-file="$files" --metadata="$meta"
+            # The startup script runs on boot: a reset rolls out the new images and settings.
+            gcloud compute instances reset "$VM" --zone="$ZONE"
+          else
+            gcloud compute instances create "$VM" --zone="$ZONE" --machine-type="$MACHINE" \
+              --image-family=debian-12 --image-project=debian-cloud \
+              --boot-disk-size=80GB --boot-disk-type=pd-balanced --shielded-secure-boot \
+              --address="$VM-ip" --tags=replicut-web \
+              --service-account="$VM_SA" --scopes=cloud-platform \
+              --metadata-from-file="$files" --metadata="$meta"
+          fi
+
+      - name: Wait for the site
+        env:
+          SITE: ${{ steps.net.outputs.site }}
+          TAG: ${{ steps.s.outputs.tag }}
+        run: |
+          # First boot installs Docker and pulls ~5 GB of images; HTTPS needs a certificate.
+          # After a reset Docker restarts the old containers at once, so wait for this build.
+          serving() { curl -sf --max-time 10 "https://${SITE}/healthz" | grep -q "\"version\":\"${TAG}\""; }
+          for i in $(seq 1 60); do
+            if serving; then
+              echo "build ${TAG} up after ~$((i * 20)) s"
+              break
+            fi
+            sleep 20
+          done
+          serving || {
+            echo "::error::Not up yet. VM log: gcloud compute ssh $VM --zone=$ZONE -- sudo tail -100 /var/log/replicut-startup.log"
+            gcloud compute instances get-serial-port-output "$VM" --zone="$ZONE" | grep -E 'startup-script|replicut' | tail -40 || true
+            exit 1
+          }
+          {
+            echo "## Replicut demo is up"
+            echo ""
+            echo "**https://${SITE}**: user \`replicut\`, password: the \`APP_PASSWORD\` secret."
+            echo ""
+            echo "Stop it when not testing: \`gcloud compute instances stop $VM --zone=$ZONE\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Browser test against the freshly deployed site: upload, Create My Reel, download.
+  verify:
+    needs: deploy
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/verify-gcp.yml
+    secrets: inherit
+
+  # Video-model comparison on the latest reference, after the new planner is live.
+  eval-decompose:
+    needs: [deploy, verify]
+    if: ${{ contains(github.event.head_commit.message, '[eval-decompose]') }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/eval-decompose-gcp.yml
+    secrets: inherit

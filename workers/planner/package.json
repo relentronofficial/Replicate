@@ -1,0 +1,37 @@
+{
+  "name": "@replicut/planner",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Planner worker: OpenRouter planning, validation, refinement (hello-world for now).",
+  "main": "dist/server.js",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@replicut/ai": "workspace:*",
+    "@replicut/schemas": "workspace:*",
+    "fastify": "^5.12.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@replicut/config": "workspace:*",
+    "@types/node": "^22.20.7",
+    "eslint": "^10.16.0",
+    "typescript": "5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "exports": {
+    "./app": {
+      "types": "./dist/app.d.ts",
+      "default": "./dist/app.js"
+    }
+  }
+}

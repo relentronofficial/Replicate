@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "durationSec": 48.2,
+  "language": "ta-en",
+  "transcript": [{ "w": "business", "s": 0.12, "e": 0.55 }],
+  "shots": [{ "s": 0, "e": 12.4, "faceBoxes": "gs://.../faces.json" }],
+  "beats": [
+    { "beat": "hook", "s": 0, "e": 4.8, "text": "Business start panna poringala?", "score": 0.92 }
+  ],
+  "keyPhrases": ["3 mistakes"],
+  "silences": [{ "s": 9.1, "e": 10.0 }]
+}

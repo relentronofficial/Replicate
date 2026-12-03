@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "output": { "w": 1080, "h": 1920, "fps": 30 },
+  "segments": [
+    {
+      "src": "source",
+      "in": 0.12,
+      "out": 2.3,
+      "speed": 1.0,
+      "crop": { "mode": "face", "scale": 1.15 },
+      "caption": {
+        "lines": ["BUSINESS START", "PANNA PORINGALA?"],
+        "highlight": ["START"],
+        "style": "ref",
+        "anim": "pop"
+      },
+      "effects": [{ "type": "punchZoom", "at": 0.4, "intensity": 0.25 }],
+      "transitionOut": { "type": "whip", "dur": 0.2 }
+    }
+  ],
+  "color": { "lut3d": "gs://.../ref123.cube", "strength": 0.8 },
+  "music": { "trackId": "lib_0421", "gainDb": -14, "duck": true, "beatAlign": true },
+  "brand": { "logo": null, "cta": "DM US NOW" }
+}

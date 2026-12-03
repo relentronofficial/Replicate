@@ -1,0 +1,548 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "visual": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Visual"
+        },
+        {
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "composition": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Composition"
+        },
+        {
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "editing": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Editing"
+        },
+        {
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "captions": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Captions"
+        },
+        {
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "effects": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EffectUsage"
+          }
+        },
+        {
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "transitions": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TransitionUsage"
+          }
+        },
+        {
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "music": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Music"
+        },
+        {
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "structure": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StructureBeat"
+          }
+        },
+        {
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "confidence": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/StyleDimension"
+      },
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+      }
+    }
+  },
+  "required": [
+    "version",
+    "visual",
+    "composition",
+    "editing",
+    "captions",
+    "effects",
+    "transitions",
+    "music",
+    "structure"
+  ],
+  "additionalProperties": false,
+  "title": "StyleDNA",
+  "$defs": {
+    "Visual": {
+      "type": "object",
+      "properties": {
+        "brightness": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "contrast": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "saturation": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "tint": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "palette": {
+          "minItems": 1,
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          }
+        },
+        "grain": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "vignette": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "look": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lut3d": {
+          "type": "string",
+          "pattern": "^gs:\\/\\/.+"
+        }
+      },
+      "required": [
+        "brightness",
+        "contrast",
+        "saturation",
+        "temperature",
+        "tint",
+        "palette",
+        "grain",
+        "vignette",
+        "look"
+      ],
+      "additionalProperties": false
+    },
+    "Composition": {
+      "type": "object",
+      "properties": {
+        "subjectPosition": {
+          "type": "string",
+          "minLength": 1
+        },
+        "faceCrop": {
+          "type": "string",
+          "minLength": 1
+        },
+        "headroom": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dynamicReframing": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "subjectPosition",
+        "faceCrop",
+        "headroom",
+        "dynamicReframing"
+      ],
+      "additionalProperties": false
+    },
+    "Editing": {
+      "type": "object",
+      "properties": {
+        "pace": {
+          "$ref": "#/$defs/Pace"
+        },
+        "avgShotSec": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "shotSecP90": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "cutsPerMin": {
+          "type": "number",
+          "minimum": 0
+        },
+        "beatSynced": {
+          "type": "boolean"
+        },
+        "speedRamps": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "pace",
+        "avgShotSec",
+        "shotSecP90",
+        "cutsPerMin",
+        "beatSynced",
+        "speedRamps"
+      ],
+      "additionalProperties": false
+    },
+    "Pace": {
+      "type": "string",
+      "enum": [
+        "very-slow",
+        "slow",
+        "medium",
+        "fast",
+        "very-fast"
+      ]
+    },
+    "Captions": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/CaptionsOff"
+        },
+        {
+          "$ref": "#/$defs/CaptionsOn"
+        }
+      ]
+    },
+    "CaptionsOff": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "const": false
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false
+    },
+    "CaptionsOn": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "const": true
+        },
+        "style": {
+          "type": "string",
+          "minLength": 1
+        },
+        "wordsPerLine": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "case": {
+          "type": "string",
+          "enum": [
+            "upper",
+            "lower",
+            "sentence",
+            "title"
+          ]
+        },
+        "font": {
+          "type": "string",
+          "minLength": 1
+        },
+        "position": {
+          "type": "string",
+          "minLength": 1
+        },
+        "highlightKeywords": {
+          "type": "boolean"
+        },
+        "highlightColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "animation": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "enabled",
+        "style",
+        "wordsPerLine",
+        "case",
+        "font",
+        "position",
+        "highlightKeywords",
+        "animation"
+      ],
+      "additionalProperties": false
+    },
+    "EffectUsage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/EffectType"
+        },
+        "perMin": {
+          "type": "number",
+          "minimum": 0
+        },
+        "intensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "type",
+        "perMin",
+        "intensity"
+      ],
+      "additionalProperties": false
+    },
+    "EffectType": {
+      "type": "string",
+      "enum": [
+        "punchZoom",
+        "shake",
+        "motionBlur",
+        "flash",
+        "zoomIn",
+        "zoomOut"
+      ]
+    },
+    "TransitionUsage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/TransitionType"
+        },
+        "share": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "type",
+        "share"
+      ],
+      "additionalProperties": false
+    },
+    "TransitionType": {
+      "type": "string",
+      "enum": [
+        "cut",
+        "whip",
+        "zoom",
+        "flash",
+        "matchCut",
+        "fade"
+      ]
+    },
+    "Music": {
+      "type": "object",
+      "properties": {
+        "bpm": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 300
+        },
+        "energy": {
+          "$ref": "#/$defs/Energy"
+        },
+        "mood": {
+          "type": "string",
+          "minLength": 1
+        },
+        "duckUnderSpeech": {
+          "type": "boolean"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "levelDb": {
+          "type": "number",
+          "minimum": -60,
+          "maximum": 12
+        },
+        "presence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "startSec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "endSec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "match": {
+          "$ref": "#/$defs/MusicMatch"
+        }
+      },
+      "required": [
+        "bpm",
+        "energy",
+        "mood",
+        "duckUnderSpeech"
+      ],
+      "additionalProperties": false
+    },
+    "Energy": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "MusicMatch": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "artist": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "offsetSec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "link": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "required": [
+        "title",
+        "artist"
+      ],
+      "additionalProperties": false
+    },
+    "StructureBeat": {
+      "type": "object",
+      "properties": {
+        "beat": {
+          "$ref": "#/$defs/StoryBeat"
+        },
+        "share": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "beat",
+        "share"
+      ],
+      "additionalProperties": false
+    },
+    "StoryBeat": {
+      "type": "string",
+      "enum": [
+        "hook",
+        "problem",
+        "explanation",
+        "example",
+        "solution",
+        "cta"
+      ]
+    },
+    "StyleDimension": {
+      "type": "string",
+      "enum": [
+        "visual",
+        "composition",
+        "editing",
+        "captions",
+        "effects",
+        "transitions",
+        "music",
+        "structure"
+      ]
+    }
+  }
+}

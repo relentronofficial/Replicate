@@ -1,0 +1,48 @@
+name: Compare video models on the latest reference (Google Cloud demo)
+
+# Runs each candidate video model on the demo's most recent reference and prints only scores:
+# event counts per technique, cost and time. No text, descriptions or speech (public logs).
+# Runs after a deploy whose commit message contains [eval-decompose] (called by the deploy
+# workflow), or on a push with [eval-decompose] and no deploy.
+on:
+  push:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      called:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  compare:
+    if: ${{ inputs.called || github.event_name != 'push' || (contains(github.event.head_commit.message, '[eval-decompose]') && !contains(github.event.head_commit.message, '[deploy-gcp]')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER || vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL || vars.GCP_SA_EMAIL }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Decompose the latest reference with each model
+        run: |
+          gcloud config set project '${{ secrets.GCP_PROJECT_ID || vars.GCP_PROJECT_ID }}'
+          gcloud compute ssh replicut-demo --zone=asia-south1-a --quiet --command '
+            cd /opt/replicut
+            dc() { sudo docker compose -f docker-compose.yml -f compose.gcp.yml "$@"; }
+            # Wait (up to 15 min) for a planner image that has the comparison script.
+            for i in $(seq 90); do dc exec -T planner test -f dist/eval-decompose.js 2>/dev/null && break; sleep 10; done
+            path=$(dc exec -T postgres psql -U replicut -At -c "select a.gcs_path from \"references\" r join assets a on a.id = r.asset_id order by (coalesce(a.duration_sec, 0) > 15) desc, r.created_at desc limit 1")
+            bucket=$(echo "$path" | sed -E "s#gs://([^/]+)/.*#\1#")
+            key=$(echo "$path" | sed -E "s#gs://[^/]+/##; s#/#%2F#g")
+            url="http://storage:4443/storage/v1/b/$bucket/o/$key?alt=media"
+            dc exec -T planner node dist/eval-decompose.js "$url" \
+              google/gemini-3.1-pro-preview google/gemini-4-argon \
+              google/gemini-3.8-flash qwen/qwen3.8-max-prime moonshotai/kimi-k3.1-pro
+          '

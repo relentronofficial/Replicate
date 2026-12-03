@@ -1,0 +1,32 @@
+# Reverse proxy for the Google Cloud demo. With a host name as SITE_ADDRESS (e.g.
+# 34-93-1-2.sslip.io) Caddy gets a Let's Encrypt certificate by itself.
+{$SITE_ADDRESS} {
+	encode gzip
+
+	# Health checks stay open so the deploy workflow can wait for the site.
+	handle /healthz {
+		reverse_proxy web:3000
+	}
+
+	handle {
+		# The MVP has no login: one shared password in front of everything.
+		basic_auth {
+			{$APP_USER} {$APP_PASSWORD_HASH}
+		}
+
+		# Browser uploads (resumable) and downloads go straight to storage.
+		handle_path /storage/* {
+			request_body {
+				max_size 600MB
+			}
+			reverse_proxy storage:4443
+		}
+
+		# Everything else is the web app (which proxies /api to the api, SSE included).
+		handle {
+			reverse_proxy web:3000 {
+				flush_interval -1
+			}
+		}
+	}
+}

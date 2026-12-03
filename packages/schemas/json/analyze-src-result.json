@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "contentDna": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "number",
+          "const": 1
+        },
+        "durationSec": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "language": {
+          "type": "string",
+          "minLength": 2
+        },
+        "transcript": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Word"
+          }
+        },
+        "shots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Shot"
+          }
+        },
+        "beats": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Beat"
+          }
+        },
+        "keyPhrases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "silences": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Silence"
+          }
+        },
+        "fillers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Word"
+          }
+        },
+        "loudnessLufs": {
+          "type": "number",
+          "maximum": 0
+        },
+        "faceTrack": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FacePoint"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "durationSec",
+        "language",
+        "transcript",
+        "shots",
+        "beats",
+        "keyPhrases",
+        "silences"
+      ],
+      "additionalProperties": false,
+      "title": "ContentDNA"
+    },
+    "frames": {
+      "maxItems": 12,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SampledFrame"
+      }
+    },
+    "matteMp4Base64": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "contentDna",
+    "frames",
+    "matteMp4Base64"
+  ],
+  "additionalProperties": false,
+  "title": "AnalyzeSrcResult",
+  "$defs": {
+    "Word": {
+      "type": "object",
+      "properties": {
+        "w": {
+          "type": "string",
+          "minLength": 1
+        },
+        "s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "e": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "w",
+        "s",
+        "e"
+      ],
+      "additionalProperties": false
+    },
+    "Shot": {
+      "type": "object",
+      "properties": {
+        "s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "e": {
+          "type": "number",
+          "minimum": 0
+        },
+        "faceBoxes": {
+          "type": "string",
+          "pattern": "^gs:\\/\\/.+"
+        }
+      },
+      "required": [
+        "s",
+        "e"
+      ],
+      "additionalProperties": false
+    },
+    "Beat": {
+      "type": "object",
+      "properties": {
+        "beat": {
+          "$ref": "#/$defs/StoryBeat"
+        },
+        "s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "e": {
+          "type": "number",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string"
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "beat",
+        "s",
+        "e",
+        "text",
+        "score"
+      ],
+      "additionalProperties": false
+    },
+    "StoryBeat": {
+      "type": "string",
+      "enum": [
+        "hook",
+        "problem",
+        "explanation",
+        "example",
+        "solution",
+        "cta"
+      ]
+    },
+    "Silence": {
+      "type": "object",
+      "properties": {
+        "s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "e": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "s",
+        "e"
+      ],
+      "additionalProperties": false
+    },
+    "FacePoint": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "type": "number",
+          "minimum": 0
+        },
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "t",
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "additionalProperties": false
+    },
+    "SampledFrame": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "type": "number",
+          "minimum": 0
+        },
+        "jpegBase64": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "t",
+        "jpegBase64"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

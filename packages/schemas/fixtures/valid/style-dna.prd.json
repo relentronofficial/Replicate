@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "visual": {
+    "brightness": 0.72,
+    "contrast": 0.81,
+    "saturation": 0.68,
+    "temperature": 0.63,
+    "tint": 0.5,
+    "palette": ["#1a1a1a", "#f4c542"],
+    "grain": 0.1,
+    "vignette": 0.2,
+    "look": "warm-high-contrast",
+    "lut3d": "gs://.../ref123.cube"
+  },
+  "composition": {
+    "subjectPosition": "center",
+    "faceCrop": "medium-close",
+    "headroom": "low",
+    "dynamicReframing": true
+  },
+  "editing": {
+    "pace": "very-fast",
+    "avgShotSec": 0.72,
+    "shotSecP90": 1.4,
+    "cutsPerMin": 62,
+    "beatSynced": true,
+    "speedRamps": false
+  },
+  "captions": {
+    "enabled": true,
+    "style": "kinetic-bold",
+    "wordsPerLine": 2,
+    "case": "upper",
+    "font": "Anton",
+    "position": "lower-center",
+    "highlightKeywords": true,
+    "highlightColor": "#f4c542",
+    "animation": "pop"
+  },
+  "effects": [
+    { "type": "punchZoom", "perMin": 8, "intensity": 0.25 },
+    { "type": "shake", "perMin": 2, "intensity": 0.3 }
+  ],
+  "transitions": [
+    { "type": "whip", "share": 0.3 },
+    { "type": "cut", "share": 0.6 }
+  ],
+  "music": { "bpm": 126, "energy": "high", "mood": "aggressive", "duckUnderSpeech": true },
+  "structure": [
+    { "beat": "hook", "share": 0.08 },
+    { "beat": "problem", "share": 0.12 },
+    { "beat": "cta", "share": 0.1 }
+  ],
+  "confidence": { "captions": 0.9, "effects": 0.7 }
+}

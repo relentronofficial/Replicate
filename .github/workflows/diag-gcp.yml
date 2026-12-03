@@ -1,0 +1,66 @@
+name: Diagnose (Google Cloud demo)
+
+# Prints how the demo planned its most recent Reels: measured style, source analysis counts, the
+# edit plan's structure and the model calls. No transcript or caption text is printed (public
+# logs). Runs from Actions -> Run workflow or on a push whose commit message contains [diag-gcp].
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  diagnose:
+    if: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[diag-gcp]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER || vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL || vars.GCP_SA_EMAIL }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Latest generations on the VM
+        run: |
+          gcloud config set project '${{ secrets.GCP_PROJECT_ID || vars.GCP_PROJECT_ID }}'
+          gcloud compute ssh replicut-demo --zone=asia-south1-a --quiet --command '
+            cd /opt/replicut
+            q() { sudo docker compose -f docker-compose.yml -f compose.gcp.yml exec -T postgres psql -U replicut -P pager=off -c "$1"; }
+            q "select g.id, g.status, g.error_code, g.created_at,
+                      jsonb_array_length(g.edit_plan->'"'"'segments'"'"') segs,
+                      (select round(sum(((s->>'"'"'out'"'"')::numeric - (s->>'"'"'in'"'"')::numeric) / (s->>'"'"'speed'"'"')::numeric), 2)
+                         from jsonb_array_elements(g.edit_plan->'"'"'segments'"'"') s) plan_sec,
+                      (select count(*) from jsonb_array_elements(g.edit_plan->'"'"'segments'"'"') s where s ? '"'"'caption'"'"') captioned,
+                      (select count(*) from jsonb_array_elements(g.edit_plan->'"'"'segments'"'"') s where s ? '"'"'effects'"'"') with_effects
+               from generations g order by g.created_at desc limit 6"
+            q "select g.id gen, s->>'"'"'in'"'"' t_in, s->>'"'"'out'"'"' t_out, s->'"'"'crop'"'"' crop, s->'"'"'effects'"'"' effects,
+                      s->'"'"'transitionOut'"'"' tr, jsonb_array_length(coalesce(s->'"'"'caption'"'"'->'"'"'lines'"'"', '"'"'[]'"'"')) cap_lines
+               from (select * from generations where edit_plan is not null order by created_at desc limit 2) g,
+                    jsonb_array_elements(g.edit_plan->'"'"'segments'"'"') s"
+            q "select id, (edit_plan - '"'"'segments'"'"')::text from generations where edit_plan is not null order by created_at desc limit 2"
+            q "select c.id, c.created_at, c.data->'"'"'durationSec'"'"' dur, jsonb_array_length(c.data->'"'"'transcript'"'"') words,
+                      jsonb_array_length(c.data->'"'"'silences'"'"') silences,
+                      (select round(sum((x->>'"'"'e'"'"')::numeric - (x->>'"'"'s'"'"')::numeric), 2) from jsonb_array_elements(c.data->'"'"'silences'"'"') x) silence_sec,
+                      jsonb_array_length(coalesce(c.data->'"'"'fillers'"'"', '"'"'[]'"'"')) fillers,
+                      jsonb_array_length(coalesce(c.data->'"'"'faceTrack'"'"', '"'"'[]'"'"')) faces,
+                      (select string_agg((b->>'"'"'beat'"'"') || '"'"' '"'"' || (b->>'"'"'s'"'"') || '"'"'-'"'"' || (b->>'"'"'e'"'"'), '"'"', '"'"') from jsonb_array_elements(c.data->'"'"'beats'"'"') b) beats,
+                      c.data->'"'"'language'"'"' lang
+               from content_dnas c order by c.created_at desc limit 4"
+            q "select id, judged, created_at, data->'"'"'editing'"'"' editing, data->'"'"'captions'"'"' captions,
+                      data->'"'"'effects'"'"' effects, data->'"'"'transitions'"'"' transitions, data->'"'"'structure'"'"' structure
+               from style_dnas order by created_at desc limit 3"
+            q "select generation_id, role, model_id, prompt_ref, ok, tokens_in, tokens_out, cost_usd, latency_ms, left(error, 300) err
+               from ai_calls order by id desc limit 15"
+            q "select type, status, attempt, left(coalesce(last_error, step), 200) from jobs order by created_at desc limit 12"
+          '
+
+      - name: OpenRouter models that take video or make images (public catalogue)
+        run: |
+          curl -fsS https://openrouter.ai/api/v1/models | jq -r '.data[]
+            | select((.architecture.input_modalities | index("video")) or (.architecture.output_modalities | index("image")))
+            | [.id, (.architecture.input_modalities | join("+")), (.architecture.output_modalities | join("+")),
+               .pricing.prompt, .pricing.completion, (.pricing.image // ""), .context_length] | @tsv' | sort

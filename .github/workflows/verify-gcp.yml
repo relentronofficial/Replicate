@@ -1,0 +1,78 @@
+name: Verify (Google Cloud demo)
+
+# Runs the Playwright happy path against the deployed demo (logs in with APP_PASSWORD, uploads,
+# creates a Reel with the real models, downloads it). No redeploy. Runs from Actions -> Run
+# workflow (once on the default branch) or on a push whose commit message contains [verify-gcp].
+on:
+  push:
+  workflow_dispatch:
+  # Called by the deploy workflow once the site is up.
+  workflow_call:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  verify:
+    if: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[verify-gcp]') || contains(github.event.head_commit.message, '[deploy-gcp]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER || vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL || vars.GCP_SA_EMAIL }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Demo URL
+        id: site
+        run: |
+          gcloud config set project '${{ secrets.GCP_PROJECT_ID || vars.GCP_PROJECT_ID }}'
+          ip=$(gcloud compute addresses describe replicut-demo-ip --region=asia-south1 --format='value(address)')
+          echo "url=https://${ip//./-}.sslip.io" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+          pnpm install --frozen-lockfile
+          pnpm --filter @replicut/e2e --fail-if-no-match exec playwright install --with-deps chromium
+
+      - name: Upload -> Reel -> download on the live demo
+        env:
+          E2E_BASE_URL: ${{ steps.site.outputs.url }}
+          E2E_PASSWORD: ${{ secrets.APP_PASSWORD }}
+        run: |
+          pnpm --filter @replicut/e2e --fail-if-no-match e2e
+          echo "Verified ${E2E_BASE_URL}: upload, Create My Reel, download (1080x1920 H.264)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Diagnostics (on failure)
+        if: failure()
+        env:
+          E2E_BASE_URL: ${{ steps.site.outputs.url }}
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+        run: |
+          echo "== page state at failure"
+          cat tests/e2e/test-results/*/error-context.md 2>/dev/null | head -60 || true
+          echo "== latest generations (api through Caddy)"
+          curl -s -u "replicut:${APP_PASSWORD}" "${E2E_BASE_URL}/api/v1/workspaces/01936b2a-0000-7000-8000-000000000002/projects" | head -c 2000 || true
+          echo
+          echo "== VM: containers, job errors, recent logs"
+          gcloud compute ssh replicut-demo --zone=asia-south1-a --quiet --command '
+            cd /opt/replicut
+            c="sudo docker compose -f docker-compose.yml -f compose.gcp.yml"
+            $c ps --format "{{.Service}} {{.Status}}"
+            $c exec -T postgres psql -U replicut -c "select type, status, attempt, left(coalesce(last_error, step), 300) from jobs order by created_at desc limit 12"
+            $c logs --no-color --tail 40 dispatcher analyze api
+            sudo tail -20 /var/log/replicut-startup.log
+          ' || echo "(ssh failed: the org may require OS Login or block port 22)"

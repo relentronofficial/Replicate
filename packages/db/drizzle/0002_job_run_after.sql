@@ -1,0 +1,2 @@
+ALTER TABLE "jobs" ADD COLUMN "run_after" timestamp with time zone DEFAULT now() NOT NULL;--> statement-breakpoint
+CREATE INDEX "jobs_status_run_after_index" ON "jobs" USING btree ("status","run_after");

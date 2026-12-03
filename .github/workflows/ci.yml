@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          working-directory: workers/analyze
+
+      - name: Install ffmpeg and EGL (api upload tests, analyzer + MediaPipe)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libegl1 libgles2
+
+      - name: Install
+        run: |
+          pnpm install --frozen-lockfile
+          uv sync --locked --directory workers/analyze
+
+      - name: Format
+        run: pnpm format:check
+
+      - name: Build
+        run: pnpm build
+
+      - name: Schema drift (JSON Schema, pydantic models, migrations)
+        run: |
+          pnpm --filter @replicut/analyze --fail-if-no-match gen:schemas
+          pnpm --filter @replicut/db --fail-if-no-match db:generate
+          git diff --exit-code -- packages/schemas/json workers/analyze/src/replicut_analyze/schemas packages/db/drizzle
+          test -z "$(git status --porcelain -- packages/schemas/json workers/analyze/src/replicut_analyze/schemas packages/db/drizzle)"
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Cache speech model (ASR accuracy test)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-faster-whisper-base.en
+
+      # Database tests start Postgres 16 with Testcontainers (Docker is available on ubuntu-latest).
+      - name: Test
+        env:
+          # Runs the word-timestamp accuracy test on the labelled speech fixture.
+          ASR_TEST_MODEL: base.en
+        run: pnpm turbo run test --continue
+
+  # Builds every image and runs the local stack end to end (roadmap task 4).
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Smoke-test docker compose
+        run: scripts/compose-smoke.sh
+
+  # Playwright happy path against the running stack (roadmap task 14).
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install ffmpeg (test clips and output checks)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @replicut/e2e --fail-if-no-match exec playwright install --with-deps chromium
+
+      - name: Upload -> Reel -> download in a browser
+        run: scripts/e2e.sh

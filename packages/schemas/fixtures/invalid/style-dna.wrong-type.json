@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "visual": "unknown",
+  "composition": "unknown",
+  "editing": {
+    "pace": "very-fast",
+    "avgShotSec": "fast",
+    "shotSecP90": 1.4,
+    "cutsPerMin": 62,
+    "beatSynced": true,
+    "speedRamps": false
+  },
+  "captions": "unknown",
+  "effects": "unknown",
+  "transitions": "unknown",
+  "music": "unknown",
+  "structure": "unknown"
+}

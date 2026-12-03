@@ -1,0 +1,19 @@
+{
+  "name": "@replicut/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Playwright tests against `docker compose up` (roadmap task 14). Not part of `pnpm test`.",
+  "scripts": {
+    "e2e": "playwright test --trace off",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@replicut/config": "workspace:*",
+    "@types/node": "^22.20.7",
+    "eslint": "^10.16.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "output": { "w": 1080, "h": 1920, "fps": 30 },
+  "segments": [
+    { "src": "reference", "in": 0, "out": 8, "speed": 1, "crop": { "mode": "center", "scale": 1 } }
+  ]
+}

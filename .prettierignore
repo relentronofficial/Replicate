@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+docs/
+**/json/
+workers/analyze/
+packages/schemas/fixtures/
+packages/db/drizzle/
+**/.next/
+**/next-env.d.ts

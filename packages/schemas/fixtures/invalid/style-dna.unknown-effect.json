@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "visual": "unknown",
+  "composition": "unknown",
+  "editing": "unknown",
+  "captions": "unknown",
+  "effects": [{ "type": "laserBeam", "perMin": 1, "intensity": 0.5 }],
+  "transitions": "unknown",
+  "music": "unknown",
+  "structure": "unknown"
+}
