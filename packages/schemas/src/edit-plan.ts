@@ -138,6 +138,8 @@ export const TitleOverlay = z
     position: z.enum(['upper', 'center', 'lower', 'bottom']).optional(),
     /** Colour of the accent line when it differs from `color`. */
     accentColor: HexColor.optional(),
+    /** Drawn behind the speaker (cut out by the subject matte), as in text-behind-subject edits. */
+    behind: z.boolean().optional(),
   })
   .meta({ id: 'TitleOverlay' });
 

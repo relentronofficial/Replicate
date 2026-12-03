@@ -36,7 +36,7 @@ export interface GraphInputs {
   assPath: string | null;
   fontsDir: string;
   /** Transparent title clips (Remotion): input index and output window, in plan order. */
-  titles?: { input: number; at: number; until: number }[];
+  titles?: { input: number; at: number; until: number; behind?: boolean }[];
   /**
    * Background replacement (engine 3): the subject matte's input index, and each backdrop image's
    * input index with its output window and camera move. Ignored without a matte.
@@ -212,11 +212,13 @@ export function buildGraph(inp: GraphInputs): { graph: string; video: string; au
   const parts: string[] = [];
   const { plan, source } = inp;
   const swaps = inp.matteInput != null ? (inp.backgrounds ?? []) : [];
+  const behind = inp.matteInput != null ? (inp.titles ?? []).filter((t) => t.behind) : [];
+  const needMatte = swaps.length > 0 || behind.length > 0;
   plan.segments.forEach((s, i) => {
     const frames = segmentFrames(s);
     const seconds = r3(frames / OUT.fps);
     const effects = effectFilters(s.effects, seconds);
-    if (swaps.length) {
+    if (needMatte) {
       // The matte follows the same trims, crops and moves as the picture.
       const moves = effectFilters(
         s.effects?.filter((e) => GEOMETRY_EFFECTS.has(e.type)),
@@ -297,14 +299,14 @@ export function buildGraph(inp: GraphInputs): { graph: string; video: string; au
         `[${video}][v${i}]xfade=transition=${xfade}:duration=${r3(overlap)}:offset=${r3(length - overlap)}[jv${i}]`,
       );
       parts.push(`[${speech}][a${i}]acrossfade=d=${r3(overlap)}:c1=tri:c2=tri[ja${i}]`);
-      if (swaps.length)
+      if (needMatte)
         parts.push(
           `[${matte}][m${i}]xfade=transition=${xfade}:duration=${r3(overlap)}:offset=${r3(length - overlap)}[jm${i}]`,
         );
       length += dur - overlap;
     } else {
       parts.push(`[${video}][${speech}][v${i}][a${i}]concat=n=2:v=1:a=1[jv${i}][ja${i}]`);
-      if (swaps.length) parts.push(`[${matte}][m${i}]concat=n=2:v=1:a=0[jm${i}]`);
+      if (needMatte) parts.push(`[${matte}][m${i}]concat=n=2:v=1:a=0[jm${i}]`);
       length += dur;
     }
     video = `jv${i}`;
@@ -312,13 +314,19 @@ export function buildGraph(inp: GraphInputs): { graph: string; video: string; au
     matte = `jm${i}`;
   });
 
+  // Soft but solid edges: blur the matte a little, then pull its levels apart.
+  if (needMatte) {
+    const outs = [swaps.length ? '[mclean]' : '', behind.length ? '[mbehind]' : ''].join('');
+    parts.push(
+      `[${matte}]gblur=sigma=2,lut=y='clip((val-80)*1.7,0,255)',format=gray,` +
+        `split=${outs.split('][').length}${outs}`,
+    );
+  }
   // Background replacement: the speaker, cut out by the matte, over each backdrop in its window.
   if (swaps.length) {
     const n = swaps.length;
-    // Soft but solid edges: blur the matte a little, then pull its levels apart.
     parts.push(
-      `[${matte}]gblur=sigma=2,lut=y='clip((val-80)*1.7,0,255)',format=gray[mclean];` +
-        `[${video}]split=2[vbase][vcut];[vcut][mclean]alphamerge,split=${n}${swaps.map((_, k) => `[fg${k}]`).join('')}`,
+      `[${video}]split=2[vbase][vcut];[vcut][mclean]alphamerge,split=${n}${swaps.map((_, k) => `[fg${k}]`).join('')}`,
     );
     let base = 'vbase';
     swaps.forEach((b, k) => {
@@ -348,6 +356,14 @@ export function buildGraph(inp: GraphInputs): { graph: string; video: string; au
     );
     video = 'vcolor';
   }
+  // Titles behind the speaker: keep a cut-out of the graded picture to lay back over them.
+  if (behind.length) {
+    parts.push(
+      `[${video}]split=2[vfront][vsubj];[vsubj][mbehind]alphamerge,` +
+        `split=${behind.length}${behind.map((_, k) => `[subj${k}]`).join('')}`,
+    );
+    video = 'vfront';
+  }
   if (inp.assPath) {
     parts.push(
       `[${video}]ass=filename='${filterPath(inp.assPath)}':fontsdir='${filterPath(inp.fontsDir)}'[vcap]`,
@@ -356,11 +372,20 @@ export function buildGraph(inp: GraphInputs): { graph: string; video: string; au
   }
   // Motion-graphics titles on top of everything, each only inside its window.
   (inp.titles ?? []).forEach((t, k) => {
+    const window = `enable='between(t,${r3(t.at)},${r3(t.until)})'`;
     parts.push(
       `[${t.input}:v]setpts=PTS-STARTPTS+${r3(t.at)}/TB,format=yuva420p[tt${k}];` +
-        `[${video}][tt${k}]overlay=0:0:eof_action=pass:enable='between(t,${r3(t.at)},${r3(t.until)})'[vt${k}]`,
+        `[${video}][tt${k}]overlay=0:0:eof_action=pass:${window}[vt${k}]`,
     );
     video = `vt${k}`;
+    const b = behind.indexOf(t);
+    if (b >= 0) {
+      parts.push(
+        `[subj${b}]trim=start=${r3(t.at)}:end=${r3(t.until)}[sw${b}];` +
+          `[${video}][sw${b}]overlay=0:0:eof_action=pass:${window}[vs${k}]`,
+      );
+      video = `vs${k}`;
+    }
   });
 
   // Sound effects under the speech, at their output times.

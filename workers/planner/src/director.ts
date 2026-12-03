@@ -95,7 +95,7 @@ const lightness = (hex: string) => {
 export function titleStyleFrom(
   e: EditEvent,
   fallbackColour: string,
-): Pick<Title, 'animation' | 'position' | 'color' | 'accentColor' | 'look'> {
+): Pick<Title, 'animation' | 'position' | 'color' | 'accentColor' | 'look' | 'behind'> {
   const animation: Title['animation'] =
     e.technique === 'typewriterTitle'
       ? 'typewriter'
@@ -107,7 +107,9 @@ export function titleStyleFrom(
   const vivid = e.colors.filter((c) => lightness(c) < 0.9 && lightness(c) > 0.15);
   const color = vivid[0] ?? fallbackColour;
   const accentColor = vivid[1] ?? vivid[0];
-  const position = e.position ? POSITIONS[e.position] : undefined;
+  const behind = e.technique === 'textBehindSubject' || e.position === 'behindSubject';
+  // Text behind the speaker sits high, where the head covers part of it.
+  const position = behind ? 'upper' : e.position ? POSITIONS[e.position] : undefined;
   const look: Title['look'] = /box|background|banner/i.test(`${e.description} ${e.animation ?? ''}`)
     ? 'box'
     : /gradient/i.test(e.description)
@@ -119,6 +121,7 @@ export function titleStyleFrom(
     look,
     ...(accentColor && accentColor !== color ? { accentColor } : {}),
     ...(position ? { position } : {}),
+    ...(behind ? { behind: true } : {}),
   };
 }
 

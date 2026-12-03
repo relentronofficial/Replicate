@@ -409,7 +409,9 @@ export function renderStage(deps: StageDeps): StageHooks {
           ]),
         ),
         matteUrl:
-          plan.backgrounds?.length && content.mattePath
+          (plan.backgrounds?.length ||
+            plan.overlays?.some((o) => o.type === 'title' && o.behind)) &&
+          content.mattePath
             ? deps.storage.internalReadUrl(fromGsUri(content.mattePath))
             : null,
         captionStyle: captionStyleFor(style.data.captions),

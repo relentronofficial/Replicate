@@ -236,6 +236,7 @@ export async function runPlan(
         assetId: b.id,
         ref: b.ref,
       })),
+      subjectMatte: input.subjectMatte,
       broll: cutaways.flatMap((b) =>
         b.cue !== undefined ? [{ id: b.cue, assetId: b.id, ref: b.ref }] : [],
       ),

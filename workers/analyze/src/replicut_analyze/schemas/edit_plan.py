@@ -109,6 +109,7 @@ class TitleOverlay(BaseModel):
     animation: Literal["spring", "typewriter", "flicker"] | None = None
     position: Literal["upper", "center", "lower", "bottom"] | None = None
     accentColor: Annotated[str | None, Field(pattern="^#[0-9a-fA-F]{6}$")] = None
+    behind: bool | None = None
 
 
 class StampOverlay(BaseModel):

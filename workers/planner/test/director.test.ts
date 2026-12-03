@@ -96,6 +96,12 @@ describe('edit director (reference timeline to plan)', () => {
     expect(referenceTitleFor(timeline, 4, 0)?.text).toBe('CUSTOMER DATA'); // a stamp is no title
   });
 
+  it('puts text-behind-subject titles high and behind the speaker', () => {
+    const e = ev({ technique: 'textBehindSubject', text: 'GROWTH', colors: ['#ff3366'] });
+    expect(titleStyleFrom(e, '#f4c542')).toMatchObject({ behind: true, position: 'upper' });
+    expect(titleStyleFrom(ev({}), '#f4c542')).not.toHaveProperty('behind');
+  });
+
   it('recreates titles, the stamp, sparks and the follow card, and drops running captions', () => {
     const c = content();
     const base = heuristicPlan(style, c);

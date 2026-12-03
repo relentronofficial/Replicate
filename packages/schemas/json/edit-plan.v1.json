@@ -467,6 +467,9 @@
         "accentColor": {
           "type": "string",
           "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "behind": {
+          "type": "boolean"
         }
       },
       "required": [

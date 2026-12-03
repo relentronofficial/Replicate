@@ -60,6 +60,7 @@ export function planTechniques(plan: EditPlan): Set<Technique> {
             ? 'glowTitle'
             : 'kineticTitle',
       );
+    if (o.type === 'title' && o.behind) add('textBehindSubject', 'subjectCutout');
     if (o.type === 'stamp') add('stamp');
     if (o.type === 'particles') add('particles', 'lightLeak');
     if (o.type === 'follow') add('ctaFollow');

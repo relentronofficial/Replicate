@@ -30,6 +30,8 @@ export interface Direction {
   stickers?: { id: string; assetId: string; ref?: number | undefined }[];
   /** Generated backdrops: the cue where each starts (or share of the video), asset id, reference event. */
   backgrounds?: { id?: string; share?: number; assetId: string; ref?: number | undefined }[];
+  /** True when the source has a subject matte (titles can go behind the speaker). */
+  subjectMatte?: boolean;
   /** Generated B-roll cutaways: the cue they cover, asset id and the reference event. */
   broll?: { id: string; assetId: string; ref?: number | undefined }[];
 }
@@ -132,6 +134,7 @@ export function decorate(
     stickers = [],
     backgrounds: backdrops = [],
     broll: cutaways = [],
+    subjectMatte = false,
   } = direction;
   const starts = segmentStarts(plan);
   const total = planDurationSec(plan);
@@ -176,6 +179,8 @@ export function decorate(
     const at = r3(Math.max(c.at, prev ? prev.until + 0.05 : 0));
     const ref = timeline ? referenceTitleFor(timeline, c.ref, k) : undefined;
     const styled = ref ? titleStyleFrom(ref, colour) : { look, color: colour };
+    // Behind the speaker only when the source could be cut out.
+    if (!subjectMatte && 'behind' in styled) delete styled.behind;
     // Typewriter titles need time to type and be read.
     const length = styled.animation === 'typewriter' ? 2.2 : TITLE_SEC;
     const until = r3(Math.min(at + length, total - 0.05));

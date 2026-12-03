@@ -125,7 +125,12 @@ export async function render(
   const clips = await renderTitles(overlays, `${files.output}.titles`, opts.assetUrls ?? {});
   const firstTitle = inputs.length / 2;
   for (const clip of clips) inputs.push('-i', clip);
-  const titles = overlays.map((o, k) => ({ input: firstTitle + k, at: o.at, until: o.until }));
+  const titles = overlays.map((o, k) => ({
+    input: firstTitle + k,
+    at: o.at,
+    until: o.until,
+    behind: o.type === 'title' && o.behind === true,
+  }));
   // Background replacement needs the matte and every backdrop; otherwise the source stays as shot.
   const swaps = (plan.backgrounds ?? []).filter((b) => files.backdrops?.[b.assetId]);
   const cutaways = (plan.broll ?? []).filter((b) => files.backdrops?.[b.assetId]);
@@ -146,7 +151,7 @@ export async function render(
   };
   let matteInput: number | null = null;
   const backgrounds: NonNullable<Parameters<typeof buildGraph>[0]['backgrounds']> = [];
-  if (files.matte && swaps.length) {
+  if (files.matte && (swaps.length || titles.some((t) => t.behind))) {
     matteInput = next++;
     inputs.push('-i', files.matte);
     for (const b of swaps)
