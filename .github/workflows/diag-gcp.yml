@@ -57,3 +57,10 @@ jobs:
                from ai_calls order by id desc limit 15"
             q "select type, status, attempt, left(coalesce(last_error, step), 200) from jobs order by created_at desc limit 12"
           '
+
+      - name: OpenRouter models that take video or make images (public catalogue)
+        run: |
+          curl -fsS https://openrouter.ai/api/v1/models | jq -r '.data[]
+            | select((.architecture.input_modalities | index("video")) or (.architecture.output_modalities | index("image")))
+            | [.id, (.architecture.input_modalities | join("+")), (.architecture.output_modalities | join("+")),
+               .pricing.prompt, .pricing.completion, (.pricing.image // ""), .context_length] | @tsv' | sort
