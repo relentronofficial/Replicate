@@ -648,6 +648,9 @@
             "push",
             "drift"
           ]
+        },
+        "animated": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -680,6 +683,9 @@
             "push",
             "drift"
           ]
+        },
+        "animated": {
+          "type": "boolean"
         }
       },
       "required": [

@@ -77,6 +77,8 @@ export interface RenderFiles {
   matte?: string | null;
   /** Downloaded backdrop and B-roll images by asset id. */
   backdrops?: Record<string, string>;
+  /** Downloaded moving clips (image-to-video) of animated plates, by asset id. */
+  clips?: Record<string, string>;
 }
 
 export interface RenderOptions {
@@ -137,6 +139,12 @@ export async function render(
   // Every input so far is a plain `-i path` pair.
   let next = inputs.length / 2;
   const still = (b: { at: number; until: number; assetId: string }) => {
+    const clip = files.clips?.[b.assetId];
+    if (clip) {
+      // The generated clip loops for as long as the window lasts.
+      inputs.push('-stream_loop', '-1', '-t', String(Math.ceil(b.until - b.at + 1)), '-i', clip);
+      return next++;
+    }
     inputs.push(
       '-loop',
       '1',
@@ -149,19 +157,22 @@ export async function render(
     );
     return next++;
   };
+  // A moving clip already has its own camera move; the still's push or drift is only for stills.
+  const motionOf = (b: { assetId: string; motion: 'still' | 'push' | 'drift' }) =>
+    files.clips?.[b.assetId] ? ('still' as const) : b.motion;
   let matteInput: number | null = null;
   const backgrounds: NonNullable<Parameters<typeof buildGraph>[0]['backgrounds']> = [];
   if (files.matte && (swaps.length || titles.some((t) => t.behind))) {
     matteInput = next++;
     inputs.push('-i', files.matte);
     for (const b of swaps)
-      backgrounds.push({ input: still(b), at: b.at, until: b.until, motion: b.motion });
+      backgrounds.push({ input: still(b), at: b.at, until: b.until, motion: motionOf(b) });
   }
   const broll = cutaways.map((b) => ({
     input: still(b),
     at: b.at,
     until: b.until,
-    motion: b.motion,
+    motion: motionOf(b),
   }));
   const { graph, video, audio } = buildGraph({
     plan,

@@ -33,3 +33,15 @@ export {
   type BrollChoice,
   type TitleChoice,
 } from './plan.js';
+export {
+  DEFAULT_VIDEO_MODEL,
+  FalVideoProvider,
+  FixtureVideoProvider,
+  clipSeconds,
+  estimateCostUsd,
+  falInput,
+  type AnimateRequest,
+  type AnimateResult,
+  type FalOptions,
+  type VideoGenProvider,
+} from './video.js';

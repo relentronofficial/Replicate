@@ -92,6 +92,7 @@ jobs:
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+          FAL_KEY: ${{ secrets.FAL_KEY }}
         run: |
           put() {
             gcloud secrets describe "$1" >/dev/null 2>&1 ||
@@ -103,6 +104,12 @@ jobs:
           }
           put replicut-openrouter-api-key "$OPENROUTER_API_KEY"
           put replicut-app-password "$APP_PASSWORD"
+          # Optional: animated B-roll (image-to-video). Without it the planner keeps stills.
+          if [ -n "$FAL_KEY" ]; then
+            put replicut-fal-key "$FAL_KEY"
+          else
+            echo "::notice::FAL_KEY is not set: B-roll and backgrounds stay still images."
+          fi
 
       - name: Network (static IP and firewall)
         id: net

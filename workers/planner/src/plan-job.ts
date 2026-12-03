@@ -1,6 +1,8 @@
 import {
   AiError,
   AiService,
+  DEFAULT_VIDEO_MODEL,
+  FalVideoProvider,
   ModelRouter,
   OpenRouterProvider,
   PromptRegistry,
@@ -14,6 +16,7 @@ import {
   type BackgroundChoice,
   type BrollChoice,
   type TitleChoice,
+  type VideoGenProvider,
 } from '@replicut/ai';
 import {
   JobDelivery,
@@ -25,6 +28,7 @@ import {
 } from '@replicut/schemas';
 import type { FastifyInstance } from 'fastify';
 import {
+  animatePlates,
   generatePlates,
   generateStickers,
   type GeneratedBackground,
@@ -63,6 +67,14 @@ export const envProvider: ProviderFactory = () => {
   return apiKey ? new OpenRouterProvider({ apiKey }) : null;
 };
 
+/** Image-to-video provider for a job: fal.ai when FAL_KEY is set, otherwise stills only. */
+export type VideoFactory = () => VideoGenProvider | null;
+
+export const envVideo: VideoFactory = () => {
+  const apiKey = process.env['FAL_KEY'];
+  return apiKey ? new FalVideoProvider({ apiKey }) : null;
+};
+
 const prompts = new PromptRegistry();
 /** Per-generation model spend cap (PRD 7.7: about INR 15). */
 const BUDGET_USD = Number(process.env['AI_BUDGET_USD'] ?? '0.18');
@@ -70,6 +82,10 @@ const BUDGET_USD = Number(process.env['AI_BUDGET_USD'] ?? '0.18');
 const DECOMPOSE_BUDGET_USD = Number(process.env['AI_DECOMPOSE_BUDGET_USD'] ?? '0.8');
 /** Sticker drawing spend cap per Reel (engine 4). */
 const IMAGE_BUDGET_USD = Number(process.env['AI_IMAGE_BUDGET_USD'] ?? '0.6');
+/** Image-to-video: model, clips per Reel and spend cap per Reel (engine 4, motion). */
+const VIDEO_MODEL = process.env['VIDEO_MODEL'] || DEFAULT_VIDEO_MODEL;
+const VIDEO_MAX_CLIPS = Number(process.env['VIDEO_MAX_CLIPS'] ?? '3');
+const VIDEO_BUDGET_USD = Number(process.env['VIDEO_BUDGET_USD'] ?? '1.5');
 
 async function dataUrl(url: string): Promise<string> {
   const res = await fetch(url);
@@ -88,6 +104,7 @@ export async function runPlan(
   input: PlanInput,
   report: Report,
   provider: ChatProvider | null,
+  video: VideoGenProvider | null = null,
 ): Promise<PlanResult> {
   const ai = provider
     ? new AiService({
@@ -220,6 +237,25 @@ export async function runPlan(
     generated = await generateStickers(images, stickerChoices, stickerArtStyle(referenceTimeline));
     imageCalls.push(...images.calls);
   }
+  // Engine 4, motion: B-roll first (it fills the screen), then backdrops, as moving clips.
+  let clips = new Map<string, Buffer>();
+  const plates = [
+    ...cutaways.filter((b) => b.cue !== undefined).map((b) => ({ ...b, kind: 'broll' as const })),
+    ...backdrops.map((b) => ({ ...b, kind: 'background' as const })),
+  ];
+  if (video && plates.length && VIDEO_MAX_CLIPS > 0) {
+    await report('animating_broll', 85);
+    const animated = await animatePlates(video, plates, {
+      model: VIDEO_MODEL,
+      maxClips: VIDEO_MAX_CLIPS,
+      budgetUsd: VIDEO_BUDGET_USD,
+      seconds: 5,
+      timeoutMs: 6 * 60_000,
+      prompts,
+    });
+    clips = animated.clips;
+    imageCalls.push(...animated.calls);
+  }
   editPlan = decorate(
     editPlan,
     style,
@@ -242,6 +278,15 @@ export async function runPlan(
       ),
     },
   );
+  if (clips.size) {
+    const mark = <T extends { assetId: string }>(xs: T[] | undefined) =>
+      xs?.map((x) => (clips.has(x.assetId) ? { ...x, animated: true } : x));
+    editPlan = {
+      ...editPlan,
+      ...(editPlan.backgrounds ? { backgrounds: mark(editPlan.backgrounds) } : {}),
+      ...(editPlan.broll ? { broll: mark(editPlan.broll) } : {}),
+    };
+  }
   await report('writing_plan', 100);
   return {
     editPlan,
@@ -256,12 +301,20 @@ export async function runPlan(
           editPlan.backgrounds?.some((b) => b.assetId === g.id) ||
           editPlan.broll?.some((b) => b.assetId === g.id),
       )
-      .map(({ id, pngBase64 }) => ({ id, pngBase64 })),
+      .map(({ id, pngBase64 }) => ({
+        id,
+        pngBase64,
+        mp4Base64: clips.get(id)?.toString('base64') ?? null,
+      })),
     aiCalls: [...decomposeCalls, ...(ai?.calls ?? []), ...imageCalls],
   };
 }
 
-export function registerPlanJob(app: FastifyInstance, providerFactory: ProviderFactory): void {
+export function registerPlanJob(
+  app: FastifyInstance,
+  providerFactory: ProviderFactory,
+  videoFactory: VideoFactory = envVideo,
+): void {
   app.post('/internal/jobs/:type', async (req, reply) => {
     const fail = (status: number, f: JobFailure) => reply.code(status).send(f);
     const delivery = JobDelivery.safeParse(req.body);
@@ -297,7 +350,7 @@ export function registerPlanJob(app: FastifyInstance, providerFactory: ProviderF
       if (!res.ok) throw new JobTakenBack();
     };
     try {
-      return await runPlan(input.data, report, providerFactory());
+      return await runPlan(input.data, report, providerFactory(), videoFactory());
     } catch (err) {
       if (err instanceof JobFailed) return fail(err.status, err.failure);
       if (err instanceof JobTakenBack) {

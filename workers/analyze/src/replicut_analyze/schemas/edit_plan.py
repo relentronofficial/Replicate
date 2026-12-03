@@ -164,6 +164,7 @@ class BackgroundSwap(BaseModel):
     until: Annotated[float, Field(ge=0.0)]
     assetId: Annotated[str, Field(pattern="^[a-z0-9-]{1,40}$")]
     motion: Literal["still", "push", "drift"]
+    animated: bool | None = None
 
 
 class BrollCut(BaseModel):
@@ -174,6 +175,7 @@ class BrollCut(BaseModel):
     until: Annotated[float, Field(ge=0.0)]
     assetId: Annotated[str, Field(pattern="^[a-z0-9-]{1,40}$")]
     motion: Literal["still", "push", "drift"]
+    animated: bool | None = None
 
 
 class SfxCue(BaseModel):

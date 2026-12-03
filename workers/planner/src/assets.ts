@@ -1,4 +1,15 @@
-import { AiError, type AiService, type StickerChoice } from '@replicut/ai';
+import type {
+  PromptRegistry} from '@replicut/ai';
+import {
+  AiError,
+  clipSeconds,
+  estimateCostUsd,
+  render,
+  type AiService,
+  type StickerChoice,
+  type VideoGenProvider,
+} from '@replicut/ai';
+import type { AiCallLog } from '@replicut/schemas';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -72,6 +83,8 @@ export interface GeneratedBackground {
   cue?: string;
   share?: number;
   ref?: number | undefined;
+  /** What the plate shows (the image prompt's scene), reused to animate it. */
+  scene: string;
   pngBase64: string;
 }
 
@@ -121,6 +134,7 @@ export async function generatePlates(
         ...(c.cue !== undefined ? { cue: c.cue } : {}),
         ...(c.share !== undefined ? { share: c.share } : {}),
         ref: c.ref,
+        scene: c.scene,
         pngBase64: png.toString('base64'),
       });
     } catch (err) {
@@ -129,4 +143,130 @@ export async function generatePlates(
     }
   }
   return out;
+}
+
+export interface AnimateOptions {
+  model: string;
+  /** Most clips per Reel; the rest stay stills with a camera move. */
+  maxClips: number;
+  budgetUsd: number;
+  /** Clip length asked for; B-roll windows are at most 4 s and backgrounds loop. */
+  seconds: number;
+  timeoutMs: number;
+  prompts: PromptRegistry;
+}
+
+/** Small JPEG of a plate for the request body (a data URI, so no public URL is needed). */
+async function jpegDataUri(png: Buffer): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'animate-'));
+  try {
+    const input = join(dir, 'in.png');
+    const output = join(dir, 'out.jpg');
+    await writeFile(input, png);
+    await run('ffmpeg', ['-v', 'error', '-y', '-i', input, '-q:v', '3', output]);
+    return `data:image/jpeg;base64,${(await readFile(output)).toString('base64')}`;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Engine 4, motion: turns generated plates into short moving clips with an image-to-video model
+ * (Kling, Veo, ...), in parallel. Plates come in priority order; those past the clip cap or the
+ * budget, and any whose generation fails, stay stills. Returns MP4s by plate id.
+ */
+export async function animatePlates(
+  video: VideoGenProvider,
+  plates: (GeneratedBackground & { kind: 'background' | 'broll' })[],
+  opts: AnimateOptions,
+): Promise<{ clips: Map<string, Buffer>; calls: AiCallLog[] }> {
+  const prompt = opts.prompts.get('asset-motion');
+  const chosen: typeof plates = [];
+  let planned = 0;
+  for (const p of plates) {
+    if (chosen.length >= opts.maxClips) break;
+    const cost = estimateCostUsd(opts.model, opts.seconds) ?? 0;
+    if (planned + cost > opts.budgetUsd) break;
+    planned += cost;
+    chosen.push(p);
+  }
+  const clips = new Map<string, Buffer>();
+  const calls: AiCallLog[] = [];
+  await Promise.all(
+    chosen.map(async (p) => {
+      const started = Date.now();
+      const base = {
+        role: prompt.role,
+        modelId: opts.model,
+        promptRef: prompt.ref,
+        tokensIn: null,
+        tokensOut: null,
+      };
+      try {
+        const vars = {
+          scene: p.scene,
+          camera: p.kind === 'background' ? 'a very slow push in' : 'a slow dolly or parallax move',
+        };
+        const res = await video.animate({
+          model: opts.model,
+          imageUrl: await jpegDataUri(Buffer.from(p.pngBase64, 'base64')),
+          prompt: `${render(prompt.system, vars)}\n\n${render(prompt.user, vars)}`,
+          seconds: clipSeconds(opts.model, opts.seconds),
+          timeoutMs: opts.timeoutMs,
+        });
+        clips.set(p.id, await normaliseClip(res.mp4));
+        calls.push({
+          ...base,
+          costUsd: res.costUsd,
+          latencyMs: Date.now() - started,
+          ok: true,
+          error: null,
+        });
+      } catch (err) {
+        calls.push({
+          ...base,
+          costUsd: null,
+          latencyMs: Date.now() - started,
+          ok: false,
+          error: String(err).slice(0, 300),
+        });
+      }
+    }),
+  );
+  return { clips, calls };
+}
+
+/**
+ * Re-encodes a generated clip to 720x1280, 30 fps, H.264 without audio: checks it is a real
+ * video and keeps what travels to storage small and uniform.
+ */
+export async function normaliseClip(mp4: Buffer): Promise<Buffer> {
+  const dir = await mkdtemp(join(tmpdir(), 'clip-'));
+  try {
+    const input = join(dir, 'in.mp4');
+    const output = join(dir, 'out.mp4');
+    await writeFile(input, mp4);
+    await run('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      '-i',
+      input,
+      '-an',
+      '-vf',
+      'scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,format=yuv420p',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'veryfast',
+      '-crf',
+      '20',
+      '-movflags',
+      '+faststart',
+      output,
+    ]);
+    return await readFile(output);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }

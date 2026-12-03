@@ -131,6 +131,62 @@ describe('B-roll cutaway', () => {
   }, 120_000);
 });
 
+describe('animated B-roll', () => {
+  it('plays the moving clip in the window, looping it, instead of the still', async () => {
+    const dir = tmp();
+    const source = join(dir, 'source.mp4');
+    const image = join(dir, 'broll.png');
+    const clip = join(dir, 'broll.mp4');
+    ffmpeg([
+      '-f',
+      'lavfi',
+      '-i',
+      'color=c=0x00c000:s=1080x1920:r=30:d=3',
+      '-pix_fmt',
+      'yuv420p',
+      source,
+    ]);
+    ffmpeg(['-f', 'lavfi', '-i', 'color=c=0x0000e0:s=720x1280', '-frames:v', '1', image]);
+    // 1 s clip: red for half a second, then yellow.
+    ffmpeg([
+      '-f',
+      'lavfi',
+      '-i',
+      "color=c=red:s=720x1280:r=30:d=1,drawbox=x=0:y=0:w=iw:h=ih:color=yellow:t=fill:enable='gte(t,0.5)'",
+      '-pix_fmt',
+      'yuv420p',
+      clip,
+    ]);
+    const output = join(dir, 'reel.mp4');
+    await render(
+      {
+        version: 1,
+        output: { w: 1080, h: 1920, fps: 30 },
+        segments: [{ src: 'source', in: 0, out: 3, speed: 1, crop: { mode: 'center', scale: 1 } }],
+        broll: [{ at: 1, until: 2.6, assetId: 'broll-0', motion: 'push', animated: true }],
+      },
+      [],
+      {
+        source,
+        lut: null,
+        music: null,
+        output,
+        backdrops: { 'broll-0': image },
+        clips: { 'broll-0': clip },
+      },
+    );
+    const frames = rgbFrames(output, 4, 4);
+    const red = (f: Buffer) => f[0]! > 150 && f[1]! < 80;
+    const yellow = (f: Buffer) => f[0]! > 150 && f[1]! > 150 && f[2]! < 100;
+    const green = (f: Buffer) => f[1]! > 120 && f[0]! < 80;
+    expect(green(frames[15]!)).toBe(true);
+    expect(red(frames[37]!)).toBe(true); // 0.25 s into the clip
+    expect(yellow(frames[52]!)).toBe(true); // 0.75 s
+    expect(red(frames[67]!)).toBe(true); // looped: 0.25 s again
+    expect(green(frames[85]!)).toBe(true);
+  }, 120_000);
+});
+
 describe('title behind the speaker', () => {
   it('draws the title over the background but under the cut-out speaker', () => {
     const dir = tmp();

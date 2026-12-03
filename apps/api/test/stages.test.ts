@@ -312,11 +312,17 @@ describe('plan stage: reference timeline (engine 1)', () => {
       const parsed = PlanInput.parse(input);
       inputs.push(parsed);
       const result: PlanResult = {
-        editPlan,
+        editPlan: {
+          ...editPlan,
+          broll: [{ at: 0.2, until: 1.2, assetId: 'broll-0', motion: 'still', animated: true }],
+        },
         styleDna: parsed.styleDna,
         contentDna: parsed.contentDna,
         referenceTimeline: parsed.referenceTimeline ?? timeline,
-        assets: [{ id: 'sticker-0', pngBase64: tinyJpeg }],
+        assets: [
+          { id: 'sticker-0', pngBase64: tinyJpeg, mp4Base64: null },
+          { id: 'broll-0', pngBase64: tinyJpeg, mp4Base64: tinyJpeg },
+        ],
         aiCalls: [],
       };
       return result;
@@ -357,6 +363,11 @@ describe('plan stage: reference timeline (engine 1)', () => {
       gens.map((g) => storage.size({ bucket: ASSETS, key: `generated/${g.id}/sticker-0.png` })),
     );
     expect(stored.filter((n) => n !== null).length).toBeGreaterThanOrEqual(2);
+    // An animated B-roll plate keeps its still and gains its moving clip.
+    const clips = await Promise.all(
+      gens.map((g) => storage.size({ bucket: ASSETS, key: `generated/${g.id}/broll-0.mp4` })),
+    );
+    expect(clips.filter((n) => n !== null).length).toBeGreaterThanOrEqual(2);
   });
 });
 

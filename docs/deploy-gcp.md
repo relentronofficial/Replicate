@@ -37,6 +37,7 @@ browser ──HTTPS──> Caddy (password) ──> web (Next.js) ──/api─�
    | `GCP_SA_EMAIL` | printed by the script |
    | `APP_PASSWORD` | a password you choose for the demo site |
    | `OPENROUTER_API_KEY` | already there |
+   | `FAL_KEY` | optional: a [fal.ai](https://fal.ai) API key, for animated B-roll and backgrounds (image-to-video, about USD 0.47 per 5 s clip, at most 3 clips per Reel). Without it they stay stills. |
 
 ## Deploy
 
@@ -45,7 +46,7 @@ default branch), or push a commit whose message contains `[deploy-gcp]`. The wor
 (`.github/workflows/deploy.yml`):
 
 1. builds the seven images and pushes them to Artifact Registry (`asia-south1-docker.pkg.dev/<project>/replicut`);
-2. stores `OPENROUTER_API_KEY` and `APP_PASSWORD` in Secret Manager;
+2. stores `OPENROUTER_API_KEY`, `APP_PASSWORD` and, when set, `FAL_KEY` in Secret Manager;
 3. reserves a static IP and opens ports 80/443 to the VM only;
 4. creates the VM `replicut-demo` (e2-standard-4, Debian 12, 80 GB) or, on later runs, updates its
    metadata and resets it;

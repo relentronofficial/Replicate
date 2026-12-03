@@ -139,9 +139,14 @@ async function storeFrames(
   return stored;
 }
 
-/** Where a generated image of a generation lives. */
-function generatedAssetRef(deps: StageDeps, generationId: string, assetId: string) {
-  return { bucket: deps.assetsBucket, key: `generated/${generationId}/${assetId}.png` };
+/** Where a generated image (or its moving clip) of a generation lives. */
+function generatedAssetRef(
+  deps: StageDeps,
+  generationId: string,
+  assetId: string,
+  ext: 'png' | 'mp4' = 'png',
+) {
+  return { bucket: deps.assetsBucket, key: `generated/${generationId}/${assetId}.${ext}` };
 }
 
 /** analyze_ref: measure the reference once per fingerprint (PRD UP-3, 7.7). */
@@ -339,6 +344,14 @@ export function planStage(deps: StageDeps): StageHooks {
           Buffer.from(a.pngBase64, 'base64'),
           'image/png',
         );
+        // Its moving clip (image-to-video), next to the still the renderer falls back to.
+        if (a.mp4Base64) {
+          await deps.storage.put(
+            generatedAssetRef(deps, job.generationId, a.id, 'mp4'),
+            Buffer.from(a.mp4Base64, 'base64'),
+            'video/mp4',
+          );
+        }
       }
       await tx
         .update(generations)
@@ -407,6 +420,16 @@ export function renderStage(deps: StageDeps): StageHooks {
             id,
             deps.storage.internalReadUrl(generatedAssetRef(deps, ctx.generation.id, id)),
           ]),
+        ),
+        clipUrls: Object.fromEntries(
+          [...(plan.backgrounds ?? []), ...(plan.broll ?? [])]
+            .filter((b) => b.animated)
+            .map((b) => [
+              b.assetId,
+              deps.storage.internalReadUrl(
+                generatedAssetRef(deps, ctx.generation.id, b.assetId, 'mp4'),
+              ),
+            ]),
         ),
         matteUrl:
           (plan.backgrounds?.length ||

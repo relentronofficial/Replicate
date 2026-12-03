@@ -106,9 +106,18 @@ export const PlanResult = z.object({
   contentDna: ContentDNA,
   /** The reference's edit timeline: new when it was decomposed in this job, else the cached one. */
   referenceTimeline: ReferenceTimeline.nullable().default(null),
-  /** Images generated for this plan (stickers, backgrounds), PNG, referenced by assetId. */
+  /**
+   * Images generated for this plan (stickers, backgrounds, B-roll), PNG, referenced by assetId,
+   * with the moving clip made from the image (MP4) when it was animated.
+   */
   assets: z
-    .array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,40}$/), pngBase64: z.string().min(1) }))
+    .array(
+      z.object({
+        id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+        pngBase64: z.string().min(1),
+        mp4Base64: z.string().nullable().default(null),
+      }),
+    )
     .max(8)
     .default([]),
   aiCalls: z.array(AiCallLog),
@@ -138,6 +147,8 @@ export const RenderInput = z.object({
   assetUrls: z.record(z.string(), z.url()).default({}),
   /** Subject matte of the source (engine 3), when the plan replaces backgrounds. */
   matteUrl: z.url().nullable().default(null),
+  /** Internal URLs of the moving clips of animated backgrounds and B-roll, by asset id. */
+  clipUrls: z.record(z.string(), z.url()).default({}),
   /** Caption look for segments whose caption style is "ref"; null renders no captions. */
   captionStyle: CaptionStyle.nullable(),
   /** Resumable upload session for the finished MP4. */

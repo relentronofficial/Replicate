@@ -41,6 +41,7 @@ export async function runRender(input: RenderInput, report: Report): Promise<Ren
       output: join(dir, 'reel.mp4'),
       matte: input.matteUrl ? join(dir, 'matte.mp4') : null,
       backdrops: {} as Record<string, string>,
+      clips: {} as Record<string, string>,
     };
     await download(input.sourceUrl, files.source);
     if (input.matteUrl && files.matte) await download(input.matteUrl, files.matte);
@@ -55,6 +56,17 @@ export async function runRender(input: RenderInput, report: Report): Promise<Ren
       const path = join(dir, `${b.assetId}.png`);
       await download(url, path);
       files.backdrops[b.assetId] = path;
+      // The moving clip, when the plate was animated; the still stays the fallback.
+      const clipUrl = b.animated ? input.clipUrls[b.assetId] : undefined;
+      if (clipUrl) {
+        const clip = join(dir, `${b.assetId}.mp4`);
+        try {
+          await download(clipUrl, clip);
+          files.clips[b.assetId] = clip;
+        } catch {
+          // Missing clip: play the still with its camera move.
+        }
+      }
     }
     if (input.lutUrl && files.lut) await download(input.lutUrl, files.lut);
     if (input.musicUrl && files.music) await download(input.musicUrl, files.music);

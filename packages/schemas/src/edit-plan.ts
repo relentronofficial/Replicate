@@ -213,6 +213,8 @@ export const BackgroundSwap = z
     assetId: z.string().regex(/^[a-z0-9-]{1,40}$/),
     /** Camera move over the background: none, a slow push in, or a sideways drift. */
     motion: z.enum(['still', 'push', 'drift']),
+    /** True when the asset also has a generated moving clip (image-to-video) to play instead. */
+    animated: z.boolean().optional(),
   })
   .meta({ id: 'BackgroundSwap' });
 export type BackgroundSwap = z.infer<typeof BackgroundSwap>;
@@ -228,6 +230,8 @@ export const BrollCut = z
     /** Id of a generated 9:16 image in the plan job's assets. */
     assetId: z.string().regex(/^[a-z0-9-]{1,40}$/),
     motion: z.enum(['still', 'push', 'drift']),
+    /** True when the asset also has a generated moving clip (image-to-video) to play instead. */
+    animated: z.boolean().optional(),
   })
   .meta({ id: 'BrollCut' });
 export type BrollCut = z.infer<typeof BrollCut>;
