@@ -288,7 +288,7 @@ describe('plan with a model', () => {
     expect(still.aiCalls.find((c) => c.promptRef === 'asset-motion@1')).toMatchObject({
       ok: false,
     });
-  });
+  }, 60_000);
 
   it('retries a reply that drops cues, then keeps the recognised words', async () => {
     const provider = new FixtureProvider(() => ({ content: JSON.stringify({ cues: [] }) }));

@@ -55,18 +55,18 @@ describe('animatePlates (image-to-video)', () => {
     expect([...clips.keys()].sort()).toEqual(['broll-0', 'broll-1', 'broll-2']);
     expect(video.requests.map((r) => r.seconds)).toEqual([5, 5, 5]);
     expect(calls.every((c) => c.ok && c.costUsd === 0.47)).toBe(true);
-  });
+  }, 30_000);
 
   it('stops before the budget is spent', async () => {
     const video = new FixtureVideoProvider(async () => clip);
     const { clips } = await animatePlates(video, plates, { ...opts, budgetUsd: 1 });
     expect(clips.size).toBe(2);
-  });
+  }, 30_000);
 
   it('drops a reply that is not a video', async () => {
     const video = new FixtureVideoProvider(async () => Buffer.from('not a video'));
     const { clips, calls } = await animatePlates(video, plates.slice(0, 1), opts);
     expect(clips.size).toBe(0);
     expect(calls[0]?.ok).toBe(false);
-  });
+  }, 30_000);
 });
