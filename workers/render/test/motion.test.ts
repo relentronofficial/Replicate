@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { renderTitles } from '../src/render/motion.js';
+import { compositionFor, renderTitles } from '../src/render/motion.js';
 import { tmp } from './media.js';
 
 describe('motion graphics (Remotion)', () => {
@@ -24,6 +24,101 @@ describe('motion graphics (Remotion)', () => {
     expect(probe.streams[0]).toMatchObject({ width: 1080, height: 1920 });
     expect(probe.streams[0]!.pix_fmt).toMatch(/yuva/);
     expect(Number(probe.streams[0]!.nb_frames)).toBe(45);
+  }, 300_000);
+});
+
+describe('technique library', () => {
+  it('maps every overlay type to its composition', () => {
+    const png = 'data:image/png;base64,AAAA';
+    expect(
+      [
+        {
+          type: 'title',
+          at: 0,
+          until: 2,
+          text: 'A',
+          look: 'glow',
+          color: '#ffffff',
+          animation: 'typewriter',
+        },
+        { type: 'stamp', at: 0, until: 2, text: 'NOTE', color: '#ff0000' },
+        { type: 'particles', at: 0, until: 2, color: '#ff8800' },
+        { type: 'follow', at: 0, until: 2, handle: 'me' },
+        {
+          type: 'sticker',
+          at: 0,
+          until: 2,
+          assetId: 'sticker-0',
+          position: 'upper',
+          size: 0.4,
+          animation: 'pop',
+        },
+      ].map(
+        (o, k) =>
+          compositionFor(o as Parameters<typeof compositionFor>[0], k, { 'sticker-0': png }).id,
+      ),
+    ).toEqual(['Title', 'Stamp', 'Particles', 'Follow', 'Sticker']);
+    expect(
+      compositionFor(
+        {
+          type: 'title',
+          at: 0,
+          until: 2,
+          text: 'A',
+          look: 'glow',
+          color: '#ffffff',
+          animation: 'flicker',
+        },
+        0,
+      ).props,
+    ).toMatchObject({ animation: 'flicker', durationSec: 2 });
+    expect(() =>
+      compositionFor(
+        {
+          type: 'sticker',
+          at: 0,
+          until: 2,
+          assetId: 'x',
+          position: 'upper',
+          size: 0.4,
+          animation: 'pop',
+        },
+        0,
+      ),
+    ).toThrow(/missing/);
+  });
+
+  it('renders the stamp, sparks, follow card and a sticker as transparent clips', async () => {
+    const dir = tmp();
+    const png =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const { createServer } = await import('node:http');
+    const server = createServer((_q, r) => r.end(Buffer.from(png.split(',')[1]!, 'base64')));
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+    const port = (server.address() as { port: number }).port;
+    try {
+      const clips = await renderTitles(
+        [
+          { type: 'stamp', at: 0, until: 1, text: 'NOTE', color: '#ff0000' },
+          { type: 'particles', at: 0, until: 1, color: '#ff8800' },
+          { type: 'follow', at: 0, until: 1, handle: 'me' },
+          {
+            type: 'sticker',
+            at: 0,
+            until: 1,
+            assetId: 's',
+            position: 'upper',
+            size: 0.4,
+            animation: 'drop',
+          },
+        ],
+        join(dir, 'clips'),
+        { s: `http://127.0.0.1:${port}/s.png` },
+      );
+      expect(clips).toHaveLength(4);
+    } finally {
+      server.close();
+    }
   }, 300_000);
 });
 

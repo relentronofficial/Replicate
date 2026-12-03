@@ -274,6 +274,7 @@ describe('plan stage: reference timeline (engine 1)', () => {
         styleDna: parsed.styleDna,
         contentDna: parsed.contentDna,
         referenceTimeline: parsed.referenceTimeline ?? timeline,
+        assets: [{ id: 'sticker-0', pngBase64: tinyJpeg }],
         aiCalls: [],
       };
       return result;
@@ -308,6 +309,12 @@ describe('plan stage: reference timeline (engine 1)', () => {
     expect(inputs[1]?.referenceTimeline).toEqual(timeline);
     const [dna] = await handle.db.select().from(styleDnas).where(eq(styleDnas.fingerprint, sha));
     expect(dna?.timeline).toEqual(timeline);
+    // Generated stickers are stored per generation for the renderer.
+    const gens = await handle.db.select().from(generations);
+    const stored = await Promise.all(
+      gens.map((g) => storage.size({ bucket: ASSETS, key: `generated/${g.id}/sticker-0.png` })),
+    );
+    expect(stored.filter((n) => n !== null).length).toBeGreaterThanOrEqual(2);
   });
 });
 

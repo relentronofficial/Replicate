@@ -3,9 +3,11 @@ import {
   Follow,
   Particles,
   Stamp,
+  Sticker,
   type FollowProps,
   type ParticlesProps,
   type StampProps,
+  type StickerProps,
 } from './Graphics';
 import { Title, type TitleProps } from './Title';
 
@@ -18,6 +20,13 @@ const title: TitleProps = { text: 'LEADS', look: 'glow', color: '#f4c542', durat
 const stamp: StampProps = { text: 'DISCLAIMER', color: '#e0262b', durationSec: 2 };
 const particles: ParticlesProps = { color: '#ff9a3c', durationSec: 3 };
 const follow: FollowProps = { handle: 'replicut', durationSec: 3 };
+const sticker: StickerProps = {
+  src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  position: 'upper',
+  size: 0.4,
+  animation: 'pop',
+  durationSec: 2,
+};
 
 /** Compositions rendered by the render worker (transparent clips overlaid by FFmpeg). */
 export function Root() {
@@ -42,6 +51,13 @@ export function Root() {
         component={Particles}
         {...size}
         defaultProps={particles}
+        calculateMetadata={frames}
+      />
+      <Composition
+        id="Sticker"
+        component={Sticker}
+        {...size}
+        defaultProps={sticker}
         calculateMetadata={frames}
       />
       <Composition

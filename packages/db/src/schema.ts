@@ -84,7 +84,7 @@ export const jobType = pgEnum('job_type', [
   'score',
 ]);
 export const jobStatus = pgEnum('job_status', ['queued', 'running', 'succeeded', 'failed']);
-export const aiRole = pgEnum('ai_role', ['vision', 'reasoning', 'fast', 'judge', 'video']);
+export const aiRole = pgEnum('ai_role', ['vision', 'reasoning', 'fast', 'judge', 'video', 'image']);
 export const musicEnergy = pgEnum('music_energy', ['low', 'medium', 'high']);
 
 export const users = pgTable(

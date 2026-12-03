@@ -41,6 +41,7 @@ export const routes: ModelRoute[] = [
   { role: 'reasoning', priority: 2, modelId: 'reason/two' },
   { role: 'vision', priority: 1, modelId: 'vision/one' },
   { role: 'fast', priority: 1, modelId: 'fast/one' },
+  { role: 'image', priority: 1, modelId: 'image/one' },
 ];
 
 export const planInput = (over: Partial<PlanInput> = {}): PlanInput => ({

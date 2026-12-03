@@ -173,8 +173,29 @@ export const FollowOverlay = z
   })
   .meta({ id: 'FollowOverlay' });
 
+/** A generated sticker or 3D illustration (engine 4), keyed out, popping in over the video. */
+export const StickerOverlay = z
+  .strictObject({
+    type: z.literal('sticker'),
+    at: Seconds,
+    until: Seconds,
+    /** Id of a generated image in the plan job's assets. */
+    assetId: z.string().regex(/^[a-z0-9-]{1,40}$/),
+    position: z.enum(['upper', 'center', 'lower', 'left', 'right']),
+    /** Share of the frame width it covers. */
+    size: z.number().min(0.15).max(0.9),
+    animation: z.enum(['pop', 'drop', 'float']),
+  })
+  .meta({ id: 'StickerOverlay' });
+
 export const Overlay = z
-  .discriminatedUnion('type', [TitleOverlay, StampOverlay, ParticlesOverlay, FollowOverlay])
+  .discriminatedUnion('type', [
+    TitleOverlay,
+    StampOverlay,
+    ParticlesOverlay,
+    FollowOverlay,
+    StickerOverlay,
+  ])
   .meta({ id: 'Overlay' });
 export type Overlay = z.infer<typeof Overlay>;
 

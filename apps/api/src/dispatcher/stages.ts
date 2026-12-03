@@ -139,6 +139,11 @@ async function storeFrames(
   return stored;
 }
 
+/** Where a generated image of a generation lives. */
+function generatedAssetRef(deps: StageDeps, generationId: string, assetId: string) {
+  return { bucket: deps.assetsBucket, key: `generated/${generationId}/${assetId}.png` };
+}
+
 /** analyze_ref: measure the reference once per fingerprint (PRD UP-3, 7.7). */
 export function analyzeRefStage(deps: StageDeps): StageHooks {
   const { db } = deps;
@@ -304,6 +309,14 @@ export function planStage(deps: StageDeps): StageHooks {
       const result = parseResult(PlanResult, output, 'plan result');
       const ctx = await loadContext(tx, job);
       const { style, content } = await styleAndContent(tx, ctx);
+      // Generated stickers (engine 4) go to the assets bucket, keyed by generation.
+      for (const a of result.assets) {
+        await deps.storage.put(
+          generatedAssetRef(deps, job.generationId, a.id),
+          Buffer.from(a.pngBase64, 'base64'),
+          'image/png',
+        );
+      }
       await tx
         .update(generations)
         .set({ editPlan: result.editPlan })
@@ -362,6 +375,20 @@ export function renderStage(deps: StageDeps): StageHooks {
         faceTrack: content.data.faceTrack ?? [],
         lutUrl: lut ? deps.storage.internalReadUrl(fromGsUri(lut)) : null,
         musicUrl: null,
+        assetUrls: Object.fromEntries(
+          (plan.overlays ?? []).flatMap((o) =>
+            o.type === 'sticker'
+              ? [
+                  [
+                    o.assetId,
+                    deps.storage.internalReadUrl(
+                      generatedAssetRef(deps, ctx.generation.id, o.assetId),
+                    ),
+                  ],
+                ]
+              : [],
+          ),
+        ),
         captionStyle: captionStyleFor(style.data.captions),
         outputUploadUrl: upload.uploadUrl,
       };

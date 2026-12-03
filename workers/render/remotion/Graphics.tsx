@@ -280,3 +280,80 @@ export function Follow({ handle, durationSec }: FollowProps) {
     </AbsoluteFill>
   );
 }
+
+export type StickerProps = {
+  /** data: URL of a PNG with alpha. */
+  src: string;
+  position: 'upper' | 'center' | 'lower' | 'left' | 'right';
+  /** Share of the frame width. */
+  size: number;
+  animation: 'pop' | 'drop' | 'float';
+  durationSec: number;
+  variant?: number;
+};
+
+/** Where the sticker's centre sits, as a share of the frame. */
+const STICKER_AT = {
+  upper: { x: 0.5, y: 0.2 },
+  center: { x: 0.5, y: 0.45 },
+  lower: { x: 0.5, y: 0.68 },
+  left: { x: 0.27, y: 0.4 },
+  right: { x: 0.73, y: 0.4 },
+};
+
+/**
+ * Generated sticker or 3D illustration: pops (overshoot), drops in from above with a bounce, or
+ * floats up; bobs gently while on screen and shrinks away at the end.
+ */
+export function Sticker({
+  src,
+  position,
+  size,
+  animation,
+  durationSec,
+  variant = 0,
+}: StickerProps) {
+  const frame = useCurrentFrame();
+  const { fps, width, height } = useVideoConfig();
+  const total = framesOf(durationSec, fps);
+  const enter = spring({
+    frame,
+    fps,
+    config:
+      animation === 'drop'
+        ? { damping: 9, stiffness: 140, mass: 0.9 }
+        : { damping: 10, stiffness: 180, mass: 0.6 },
+  });
+  const exit = interpolate(frame, [total - 7, total - 1], [0, 1], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+    easing: Easing.in(Easing.back(2)),
+  });
+  const at = STICKER_AT[position];
+  const w = width * size;
+  const bob = Math.sin((frame + variant * 11) / 9) * 10;
+  const tilt = Math.sin((frame + variant * 7) / 14) * 3 + (variant % 2 ? -4 : 4);
+  const dy =
+    animation === 'drop'
+      ? (1 - enter) * -height * 0.6
+      : animation === 'float'
+        ? (1 - enter) * height * 0.15
+        : 0;
+  const scale = (animation === 'pop' ? enter : 0.85 + 0.15 * enter) * (1 - exit);
+  return (
+    <AbsoluteFill>
+      <img
+        src={src}
+        style={{
+          position: 'absolute',
+          width: w,
+          left: at.x * width - w / 2,
+          top: at.y * height - w / 2 + dy + bob,
+          transform: `scale(${scale}) rotate(${tilt}deg)`,
+          opacity: Math.min(1, enter * 2),
+          filter: 'drop-shadow(0 18px 24px rgba(0,0,0,0.45))',
+        }}
+      />
+    </AbsoluteFill>
+  );
+}

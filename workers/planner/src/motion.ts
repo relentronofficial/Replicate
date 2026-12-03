@@ -9,6 +9,7 @@ import {
   type TitleLook,
 } from '@replicut/schemas';
 import {
+  stickerStyleFrom,
   hasFollowCard,
   hasRunningCaptions,
   particleColour,
@@ -24,6 +25,8 @@ export interface Direction {
   stamps?: StampChoice[];
   /** Instagram handle for the follow card, without the @. */
   handle?: string | null;
+  /** Generated stickers: the cue they illustrate, their asset id and the reference event. */
+  stickers?: { id: string; assetId: string; ref?: number | undefined }[];
 }
 
 type Sfx = NonNullable<EditPlan['sfx']>[number];
@@ -117,7 +120,7 @@ export function decorate(
   choices: TitleChoice[],
   direction: Direction = {},
 ): EditPlan {
-  const { timeline = null, stamps = [], handle = null } = direction;
+  const { timeline = null, stamps = [], handle = null, stickers = [] } = direction;
   const starts = segmentStarts(plan);
   const total = planDurationSec(plan);
   const colour = titleColour(style);
@@ -176,6 +179,16 @@ export function decorate(
     covered.add(c.id);
     k++;
   }
+  for (const st of stickers) {
+    const t = cueAt(st.id);
+    if (t === null) continue;
+    const at = r3(t);
+    const until = r3(Math.min(at + 2.4, total - 0.05));
+    const busy = overlays.some((o) => o.type === 'sticker' && at < o.until && o.at < until);
+    if (until - at < 0.8 || busy) continue;
+    const ref = timeline && st.ref !== undefined ? timeline.events[st.ref] : undefined;
+    overlays.push({ type: 'sticker', at, until, assetId: st.assetId, ...stickerStyleFrom(ref) });
+  }
   if (timeline) {
     for (const [a, b] of particleWindows(timeline, total))
       overlays.push({
@@ -201,7 +214,8 @@ export function decorate(
 
   // Titles replace the captions while they are on screen: cues inside a title window go, cues
   // that straddle one are trimmed to the part outside it.
-  const onScreen = overlays.filter((o) => o.type !== 'particles');
+  // Text and cards replace the captions while on screen; stickers and sparks sit alongside.
+  const onScreen = overlays.filter((o) => o.type !== 'particles' && o.type !== 'sticker');
   const segments = plan.segments.map((s, i) => {
     if (dropCaptions && s.caption) {
       const rest = { ...s };
@@ -245,6 +259,9 @@ export function decorate(
 
   // Sound design.
   const sfx: Sfx[] = [];
+  for (const o of overlays)
+    if (o.type === 'sticker')
+      sfx.push({ at: o.at, kind: o.animation === 'drop' ? 'whoosh' : 'pop', gainDb: -10 });
   onScreen.forEach((o, k) => {
     if (o.type === 'stamp') sfx.push({ at: o.at + 0.2, kind: 'boom', gainDb: -6 });
     else if (o.type === 'follow') {

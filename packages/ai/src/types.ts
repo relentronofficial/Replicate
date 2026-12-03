@@ -29,8 +29,26 @@ export interface ChatResponse {
   costUsd: number | null;
 }
 
+export interface ImageRequest {
+  model: string;
+  prompt: string;
+  /** e.g. "1:1", "9:16". */
+  aspectRatio: string;
+  timeoutMs: number;
+}
+
+export interface ImageResponse {
+  /** data: URL of the generated image (PNG or JPEG). */
+  dataUrl: string;
+  tokensIn: number | null;
+  tokensOut: number | null;
+  costUsd: number | null;
+}
+
 export interface ChatProvider {
   complete(request: ChatRequest): Promise<ChatResponse>;
+  /** Image generation; providers without it cannot serve the `image` role. */
+  image?(request: ImageRequest): Promise<ImageResponse>;
 }
 
 export interface Clock {

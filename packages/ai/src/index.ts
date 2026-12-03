@@ -1,6 +1,6 @@
 export * from './types.js';
 export { OpenRouterProvider, type OpenRouterOptions } from './providers/openrouter.js';
-export { FixtureProvider, type FixtureReply } from './providers/fixture.js';
+export { FIXTURE_PNG, FixtureProvider, type FixtureReply } from './providers/fixture.js';
 export { ModelRouter, type CircuitOptions } from './router.js';
 export { PromptRegistry, PROMPTS_DIR, parsePrompt, render, type Prompt } from './prompts.js';
 export {
@@ -28,5 +28,6 @@ export {
   writeCaptions,
   type CaptionScript,
   type StampChoice,
+  type StickerChoice,
   type TitleChoice,
 } from './plan.js';

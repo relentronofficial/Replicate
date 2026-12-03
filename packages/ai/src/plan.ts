@@ -45,9 +45,22 @@ export const CaptionText = z.object({
     )
     .max(6)
     .default([]),
+  /** Stickers or 3D illustrations recreating the reference's, drawn for this speech's topic. */
+  stickers: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        /** What the image shows, generic: no text, brands, logos or real people. */
+        subject: z.string().min(3).max(200),
+        ref: z.number().int().nonnegative().optional(),
+      }),
+    )
+    .max(4)
+    .default([]),
 });
 export type TitleChoice = CaptionText['titles'][number];
 export type StampChoice = CaptionText['stamps'][number];
+export type StickerChoice = CaptionText['stickers'][number];
 export type CaptionText = z.infer<typeof CaptionText>;
 
 interface CueRef {
@@ -121,9 +134,14 @@ export async function writeCaptions(
   titleCount = 0,
   /** The reference's text and graphic events, one per line (see referenceBrief). */
   reference = '(no reference timeline)',
-): Promise<{ plan: EditPlan; titles: TitleChoice[]; stamps: StampChoice[] }> {
+): Promise<{
+  plan: EditPlan;
+  titles: TitleChoice[];
+  stamps: StampChoice[];
+  stickers: StickerChoice[];
+}> {
   const refs = cueRefs(plan);
-  if (refs.length === 0) return { plan, titles: [], stamps: [] };
+  if (refs.length === 0) return { plan, titles: [], stamps: [], stickers: [] };
   const { data } = await ai.run({
     promptId: 'edit-captions',
     schema: CaptionText,
@@ -139,7 +157,7 @@ export async function writeCaptions(
       const ids = new Set(text.cues.map((c) => c.id));
       const missing = refs.filter((r) => !ids.has(r.id)).map((r) => r.id);
       const errors = missing.length ? [`missing cues: ${missing.join(', ')}`] : [];
-      const unknown = [...text.titles, ...text.stamps].filter(
+      const unknown = [...text.titles, ...text.stamps, ...text.stickers].filter(
         (t) => !refs.some((r) => r.id === t.id),
       );
       if (unknown.length)
@@ -152,5 +170,10 @@ export async function writeCaptions(
     },
     temperature: 0.2,
   });
-  return { plan: applyCaptionText(plan, data), titles: data.titles, stamps: data.stamps };
+  return {
+    plan: applyCaptionText(plan, data),
+    titles: data.titles,
+    stamps: data.stamps,
+    stickers: data.stickers,
+  };
 }

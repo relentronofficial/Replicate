@@ -45,7 +45,8 @@ export const AnalyzeSrcResult = z
 export type AnalyzeSrcResult = z.infer<typeof AnalyzeSrcResult>;
 
 /** `video`: models that watch a whole video with its audio (reference decomposition). */
-export const AiRole = z.enum(['vision', 'reasoning', 'fast', 'judge', 'video']);
+/** `image`: models that draw stickers, illustrations and backgrounds (engine 4). */
+export const AiRole = z.enum(['vision', 'reasoning', 'fast', 'judge', 'video', 'image']);
 export type AiRole = z.infer<typeof AiRole>;
 
 export const ModelRoute = z.object({
@@ -98,6 +99,11 @@ export const PlanResult = z.object({
   contentDna: ContentDNA,
   /** The reference's edit timeline: new when it was decomposed in this job, else the cached one. */
   referenceTimeline: ReferenceTimeline.nullable().default(null),
+  /** Images generated for this plan (stickers), PNG with alpha, referenced by overlay assetId. */
+  assets: z
+    .array(z.object({ id: z.string().regex(/^[a-z0-9-]{1,40}$/), pngBase64: z.string().min(1) }))
+    .max(8)
+    .default([]),
   aiCalls: z.array(AiCallLog),
 });
 export type PlanResult = z.infer<typeof PlanResult>;
@@ -121,6 +127,8 @@ export const RenderInput = z.object({
   ),
   lutUrl: z.url().nullable(),
   musicUrl: z.url().nullable(),
+  /** Generated images by asset id (stickers), internal URLs. */
+  assetUrls: z.record(z.string(), z.url()).default({}),
   /** Caption look for segments whose caption style is "ref"; null renders no captions. */
   captionStyle: CaptionStyle.nullable(),
   /** Resumable upload session for the finished MP4. */

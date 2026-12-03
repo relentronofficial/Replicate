@@ -51,7 +51,47 @@ describe('plan with a model', () => {
     expect(lines.every((l) => l.endsWith('!'))).toBe(true);
     // A boom lands with the hook title.
     expect(plan.sfx).toEqual(expect.arrayContaining([{ at: cue.at, kind: 'boom', gainDb: -8 }]));
-    expect(result.aiCalls.map((c) => [c.promptRef, c.ok])).toEqual([['edit-captions@3', true]]);
+    expect(result.aiCalls.map((c) => [c.promptRef, c.ok])).toEqual([['edit-captions@4', true]]);
+  });
+
+  it('draws the stickers the director picks and ships them with the plan', async () => {
+    const input = planInput();
+    const base = heuristicPlan(input.styleDna, input.contentDna);
+    const provider = new FixtureProvider(() => ({
+      content: JSON.stringify({
+        ...captionReply(base),
+        stickers: [{ id: '0.0', subject: 'a glossy 3D rocket', ref: 0 }],
+      }),
+    }));
+    const result = PlanResult.parse(await runPlan(input, noReport, provider));
+    expect(provider.imageRequests).toEqual([
+      expect.objectContaining({ model: 'image/one', aspectRatio: '1:1' }),
+    ]);
+    expect(provider.imageRequests[0]?.prompt).toContain('a glossy 3D rocket');
+    expect(result.assets.map((a) => a.id)).toEqual(['sticker-0']);
+    // A real PNG with alpha came out of the keyer.
+    expect(Buffer.from(result.assets[0]!.pngBase64, 'base64').subarray(1, 4).toString()).toBe(
+      'PNG',
+    );
+    expect(result.editPlan.overlays).toEqual(
+      expect.arrayContaining([expect.objectContaining({ type: 'sticker', assetId: 'sticker-0' })]),
+    );
+    expect(result.aiCalls.map((c) => c.promptRef)).toContain('asset-sticker@1');
+  });
+
+  it('goes on without stickers when the image models fail', async () => {
+    const input = planInput();
+    const base = heuristicPlan(input.styleDna, input.contentDna);
+    const provider = new FixtureProvider(() => ({
+      content: JSON.stringify({
+        ...captionReply(base),
+        stickers: [{ id: '0.0', subject: 'a glossy 3D rocket' }],
+      }),
+    }));
+    provider.imageError = 'HTTP 503';
+    const result = PlanResult.parse(await runPlan(input, noReport, provider));
+    expect(result.assets).toEqual([]);
+    expect(result.editPlan.overlays?.some((o) => o.type === 'sticker') ?? false).toBe(false);
   });
 
   it('retries a reply that drops cues, then keeps the recognised words', async () => {

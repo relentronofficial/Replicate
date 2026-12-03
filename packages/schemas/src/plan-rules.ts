@@ -77,7 +77,8 @@ export function validatePlan(plan: EditPlan, ctx: { sourceDurationSec: number })
     if (o.at >= total)
       errors.push(`${where}: at ${o.at} s is after the Reel ends (${total.toFixed(2)} s)`);
     // Particles may run for a whole section; text and cards are short.
-    const maxSec = o.type === 'particles' ? 12 : o.type === 'follow' ? 5 : 4;
+    const maxSec =
+      o.type === 'particles' ? 12 : o.type === 'follow' || o.type === 'sticker' ? 5 : 4;
     if (o.until - o.at > maxSec)
       errors.push(
         `${where}: shown ${(o.until - o.at).toFixed(2)} s; keep ${o.type} to ${maxSec} s`,
@@ -91,9 +92,11 @@ export function validatePlan(plan: EditPlan, ctx: { sourceDurationSec: number })
         );
     }
     // Text and cards never overlap each other (particles can run under them).
-    if (o.type !== 'particles') {
+    // Stickers may sit beside a title (as in pro edits); other text and cards never overlap.
+    const layered = (t: string) => t === 'particles' || t === 'sticker';
+    if (!layered(o.type)) {
       const clash = plan.overlays?.findIndex(
-        (p, j) => j < k && p.type !== 'particles' && o.at < p.until - 0.01 && p.at < o.until - 0.01,
+        (p, j) => j < k && !layered(p.type) && o.at < p.until - 0.01 && p.at < o.until - 0.01,
       );
       if (clash !== undefined && clash >= 0)
         errors.push(`${where}: overlaps overlay ${clash} (${o.at}-${o.until} s)`);

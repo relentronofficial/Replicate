@@ -142,6 +142,19 @@ class FollowOverlay(BaseModel):
     handle: Annotated[str, Field(pattern="^[A-Za-z0-9._]{1,30}$")]
 
 
+class StickerOverlay(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["sticker"]
+    at: Annotated[float, Field(ge=0.0)]
+    until: Annotated[float, Field(ge=0.0)]
+    assetId: Annotated[str, Field(pattern="^[a-z0-9-]{1,40}$")]
+    position: Literal["upper", "center", "lower", "left", "right"]
+    size: Annotated[float, Field(ge=0.15, le=0.9)]
+    animation: Literal["pop", "drop", "float"]
+
+
 class SfxCue(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -179,8 +192,10 @@ class Transition(BaseModel):
     dur: Annotated[float, Field(gt=0.0, le=2.0)]
 
 
-class Overlay(RootModel[TitleOverlay | StampOverlay | ParticlesOverlay | FollowOverlay]):
-    root: TitleOverlay | StampOverlay | ParticlesOverlay | FollowOverlay
+class Overlay(
+    RootModel[TitleOverlay | StampOverlay | ParticlesOverlay | FollowOverlay | StickerOverlay]
+):
+    root: TitleOverlay | StampOverlay | ParticlesOverlay | FollowOverlay | StickerOverlay
 
 
 class Segment(BaseModel):

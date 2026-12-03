@@ -27,7 +27,8 @@
               "reasoning",
               "fast",
               "judge",
-              "video"
+              "video",
+              "image"
             ]
           },
           "modelId": {

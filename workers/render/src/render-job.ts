@@ -48,6 +48,7 @@ export async function runRender(input: RenderInput, report: Report): Promise<Ren
     let last = 10;
     const info = await render(input.editPlan, input.faceTrack, files, {
       captionStyle: input.captionStyle,
+      assetUrls: input.assetUrls,
       onProgress: (pct) => {
         const overall = 10 + Math.round(pct * 0.8);
         if (overall >= last + 10) {

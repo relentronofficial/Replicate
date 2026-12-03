@@ -165,3 +165,41 @@ export function particleColour(t: ReferenceTimeline): string {
   const e = t.events.find((x) => x.technique === 'particles' && x.colors.length);
   return e?.colors[0] ?? '#ff9a3c';
 }
+
+type Sticker = Extract<NonNullable<EditPlan['overlays']>[number], { type: 'sticker' }>;
+
+/** Placement and motion of a sticker, copied from the reference event it recreates. */
+export function stickerStyleFrom(
+  e: EditEvent | undefined,
+): Pick<Sticker, 'position' | 'animation' | 'size'> {
+  const text = `${e?.description ?? ''} ${e?.animation ?? ''}`.toLowerCase();
+  const position: Sticker['position'] = /\bleft\b/.test(text)
+    ? 'left'
+    : /\bright\b/.test(text)
+      ? 'right'
+      : e?.position === 'lower' || e?.position === 'bottom'
+        ? 'lower'
+        : 'upper';
+  const animation: Sticker['animation'] = /drop|fall|slam/.test(text)
+    ? 'drop'
+    : /float|rise|drift/.test(text)
+      ? 'float'
+      : 'pop';
+  const size = e?.technique === 'illustration3d' ? 0.55 : e?.technique === 'iconPop' ? 0.3 : 0.42;
+  return { position, animation, size };
+}
+
+/** A one-line art direction for generated stickers, from the reference's summary and colours. */
+export function stickerArtStyle(t: ReferenceTimeline | null): string {
+  if (!t) return 'modern, vibrant, clean';
+  const colours = [
+    ...new Set(
+      t.events
+        .filter((e) => e.technique === 'sticker' || e.technique === 'illustration3d')
+        .flatMap((e) => e.colors),
+    ),
+  ].slice(0, 4);
+  return colours.length
+    ? `matching a palette of ${colours.join(', ')}; modern, vibrant, clean`
+    : 'modern, vibrant, clean';
+}

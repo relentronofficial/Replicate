@@ -79,6 +79,8 @@ export interface RenderOptions {
   /** Caption look; null burns in no captions. */
   captionStyle?: CaptionStyle | null;
   onProgress?: (pct: number) => void;
+  /** Internal URLs of generated images (stickers) by asset id. */
+  assetUrls?: Record<string, string>;
 }
 
 /**
@@ -116,7 +118,7 @@ export async function render(
   const overlays = [...(plan.overlays ?? [])].sort(
     (a, b) => Number(b.type === 'particles') - Number(a.type === 'particles'),
   );
-  const clips = await renderTitles(overlays, `${files.output}.titles`);
+  const clips = await renderTitles(overlays, `${files.output}.titles`, opts.assetUrls ?? {});
   const firstTitle = inputs.length / 2;
   for (const clip of clips) inputs.push('-i', clip);
   const titles = overlays.map((o, k) => ({ input: firstTitle + k, at: o.at, until: o.until }));

@@ -1,4 +1,14 @@
-import type { ChatProvider, ChatRequest, ChatResponse } from '../types.js';
+import type {
+  ChatProvider,
+  ChatRequest,
+  ChatResponse,
+  ImageRequest,
+  ImageResponse,
+} from '../types.js';
+
+/** A 1x1 green PNG: what fixture image models draw. */
+export const FIXTURE_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 /** A recorded reply, or an error the provider throws instead. */
 export type FixtureReply = (Partial<ChatResponse> & { content?: string }) | { error: string };
@@ -29,5 +39,15 @@ export class FixtureProvider implements ChatProvider {
       tokensOut: reply.tokensOut ?? 50,
       costUsd: reply.costUsd ?? 0.0001,
     };
+  }
+
+  readonly imageRequests: ImageRequest[] = [];
+  /** Set to make image generation fail (for fallback tests). */
+  imageError: string | null = null;
+
+  async image(request: ImageRequest): Promise<ImageResponse> {
+    this.imageRequests.push({ ...request });
+    if (this.imageError) throw new Error(this.imageError);
+    return { dataUrl: FIXTURE_PNG, tokensIn: 20, tokensOut: 1300, costUsd: 0.004 };
   }
 }

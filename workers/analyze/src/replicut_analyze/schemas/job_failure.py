@@ -23,7 +23,7 @@ class AiCall(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    role: Literal["vision", "reasoning", "fast", "judge", "video"]
+    role: Literal["vision", "reasoning", "fast", "judge", "video", "image"]
     modelId: str
     promptRef: str
     tokensIn: TokensIn | None

@@ -10,6 +10,7 @@ import {
   writeCaptions,
   type ChatProvider,
   type StampChoice,
+  type StickerChoice,
   type TitleChoice,
 } from '@replicut/ai';
 import {
@@ -21,8 +22,9 @@ import {
   type PlanResult,
 } from '@replicut/schemas';
 import type { FastifyInstance } from 'fastify';
+import { generateStickers, type GeneratedSticker } from './assets.js';
 import { decompose } from './decompose.js';
-import { referenceBrief, titleCountFromReference } from './director.js';
+import { referenceBrief, stickerArtStyle, titleCountFromReference } from './director.js';
 import { PlanImpossible, heuristicPlan } from './heuristic.js';
 import { decorate, ruleTitles, titleCountFor } from './motion.js';
 
@@ -52,6 +54,8 @@ const prompts = new PromptRegistry();
 const BUDGET_USD = Number(process.env['AI_BUDGET_USD'] ?? '0.18');
 /** Reference decomposition spend cap; runs once per reference, then the timeline is cached. */
 const DECOMPOSE_BUDGET_USD = Number(process.env['AI_DECOMPOSE_BUDGET_USD'] ?? '0.8');
+/** Sticker drawing spend cap per Reel (engine 4). */
+const IMAGE_BUDGET_USD = Number(process.env['AI_IMAGE_BUDGET_USD'] ?? '0.6');
 
 async function dataUrl(url: string): Promise<string> {
   const res = await fetch(url);
@@ -137,6 +141,7 @@ export async function runPlan(
   // Captions in the user's script and keyword titles from the model; rules when it cannot.
   let titles: TitleChoice[] | null = null;
   let stamps: StampChoice[] = [];
+  let stickerChoices: StickerChoice[] = [];
   const seconds = planDurationSec(editPlan);
   // With the reference timeline, as many titles as the reference has per second.
   const titleCount = referenceTimeline
@@ -156,16 +161,36 @@ export async function runPlan(
       editPlan = written.plan;
       if (written.titles.length) titles = written.titles;
       stamps = written.stamps;
+      stickerChoices = written.stickers;
     } catch (err) {
       if (!(err instanceof AiError)) throw err;
     }
+  }
+  // Engine 4: draw the stickers the director asked for.
+  let generated: GeneratedSticker[] = [];
+  const imageCalls: AiCallLog[] = [];
+  if (provider && stickerChoices.length) {
+    await report('writing_plan', 80);
+    const images = new AiService({
+      provider,
+      router: new ModelRouter(input.models),
+      prompts,
+      budgetUsd: IMAGE_BUDGET_USD,
+    });
+    generated = await generateStickers(images, stickerChoices, stickerArtStyle(referenceTimeline));
+    imageCalls.push(...images.calls);
   }
   editPlan = decorate(
     editPlan,
     style,
     content,
     titles ?? ruleTitles(editPlan, content.keyPhrases, titleCount || undefined),
-    { timeline: referenceTimeline, stamps, handle: input.instagramHandle },
+    {
+      timeline: referenceTimeline,
+      stamps,
+      handle: input.instagramHandle,
+      stickers: generated.map((g) => ({ id: g.choice.id, assetId: g.id, ref: g.choice.ref })),
+    },
   );
   await report('writing_plan', 100);
   return {
@@ -173,7 +198,11 @@ export async function runPlan(
     styleDna: style,
     contentDna: content,
     referenceTimeline,
-    aiCalls: [...decomposeCalls, ...(ai?.calls ?? [])],
+    // Only the stickers the plan uses travel to storage.
+    assets: generated
+      .filter((g) => editPlan.overlays?.some((o) => o.type === 'sticker' && o.assetId === g.id))
+      .map(({ id, pngBase64 }) => ({ id, pngBase64 })),
+    aiCalls: [...decomposeCalls, ...(ai?.calls ?? []), ...imageCalls],
   };
 }
 

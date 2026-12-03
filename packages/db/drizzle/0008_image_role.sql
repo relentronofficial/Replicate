@@ -1,0 +1,1 @@
+ALTER TYPE "public"."ai_role" ADD VALUE 'image';

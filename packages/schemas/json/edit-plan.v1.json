@@ -390,6 +390,9 @@
         },
         {
           "$ref": "#/$defs/FollowOverlay"
+        },
+        {
+          "$ref": "#/$defs/StickerOverlay"
         }
       ]
     },
@@ -549,6 +552,60 @@
         "at",
         "until",
         "handle"
+      ],
+      "additionalProperties": false
+    },
+    "StickerOverlay": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "sticker"
+        },
+        "at": {
+          "type": "number",
+          "minimum": 0
+        },
+        "until": {
+          "type": "number",
+          "minimum": 0
+        },
+        "assetId": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,40}$"
+        },
+        "position": {
+          "type": "string",
+          "enum": [
+            "upper",
+            "center",
+            "lower",
+            "left",
+            "right"
+          ]
+        },
+        "size": {
+          "type": "number",
+          "minimum": 0.15,
+          "maximum": 0.9
+        },
+        "animation": {
+          "type": "string",
+          "enum": [
+            "pop",
+            "drop",
+            "float"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "at",
+        "until",
+        "assetId",
+        "position",
+        "size",
+        "animation"
       ],
       "additionalProperties": false
     },

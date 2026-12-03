@@ -52,6 +52,7 @@ const TIMEOUT_MS: Record<AiRole, number> = {
   fast: 60_000,
   judge: 60_000,
   video: 240_000,
+  image: 120_000,
 };
 
 /** Strips Markdown code fences some models put around JSON. */
@@ -164,6 +165,66 @@ export class AiService {
               '\nReturn the corrected JSON only.',
           },
         ];
+      }
+    }
+    throw new AiError('AI_EXHAUSTED', `All models failed for ${prompt.ref}.`, mine);
+  }
+
+  /**
+   * Draws an image with the `image` role's models in priority order (no same-model retry: a
+   * failed image is not fixed by repeating the prompt). Logged like every other call.
+   */
+  async image(
+    promptId: string,
+    vars: Record<string, string>,
+    aspectRatio: string,
+  ): Promise<string> {
+    const prompt = this.opts.prompts.get(promptId);
+    const text = `${render(prompt.system, vars)}\n\n${render(prompt.user, vars)}`;
+    const models = this.opts.router.candidates(prompt.role);
+    const mine: AiCallLog[] = [];
+    if (!this.opts.provider.image || models.length === 0) {
+      throw new AiError('NO_MODEL', `No model available for role ${prompt.role}.`, mine);
+    }
+    for (const model of models) {
+      if (this.opts.budgetUsd !== undefined && this.spentUsd >= this.opts.budgetUsd) {
+        throw new AiError(
+          'AI_BUDGET_EXCEEDED',
+          `Model spend reached ${this.opts.budgetUsd} USD.`,
+          mine,
+        );
+      }
+      const started = this.clock.now();
+      const base = { role: prompt.role, modelId: model, promptRef: prompt.ref };
+      try {
+        const res = await this.opts.provider.image({
+          model,
+          prompt: text,
+          aspectRatio,
+          timeoutMs: TIMEOUT_MS[prompt.role],
+        });
+        this.record(mine, {
+          ...base,
+          tokensIn: res.tokensIn,
+          tokensOut: res.tokensOut,
+          costUsd: res.costUsd,
+          latencyMs: Math.max(0, Math.round(this.clock.now() - started)),
+          ok: true,
+          error: null,
+        });
+        this.opts.router.recordSuccess(model);
+        return res.dataUrl;
+      } catch (err) {
+        this.record(mine, {
+          ...base,
+          tokensIn: null,
+          tokensOut: null,
+          costUsd: null,
+          latencyMs: Math.max(0, Math.round(this.clock.now() - started)),
+          ok: false,
+          error: String(err).slice(0, 300),
+        });
+        this.opts.router.recordFailure(model);
       }
     }
     throw new AiError('AI_EXHAUSTED', `All models failed for ${prompt.ref}.`, mine);
