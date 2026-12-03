@@ -4,6 +4,7 @@ import {
   ContentDNA,
   EffectUsage,
   EditEvent,
+  ReferenceMusic,
   ReferenceTimeline,
   StyleDNA,
   TransitionUsage,
@@ -154,6 +155,13 @@ const round = (n: number) => Math.round(n * 1000) / 1000;
 const TimelineReply = ReferenceTimeline.extend({
   summary: z.string().min(1),
   events: z.array(EditEvent.extend({ description: z.string().min(1) })).max(250),
+  music: ReferenceMusic.extend({
+    style: z.string().min(1),
+    title: z.string().min(1).nullable(),
+    artist: z.string().min(1).nullable(),
+  })
+    .nullable()
+    .optional(),
 });
 
 export async function decomposeReference(
@@ -176,6 +184,14 @@ export async function decomposeReference(
   const trimmed = ReferenceTimeline.parse({
     summary: data.summary.slice(0, 1500),
     events: data.events.map((e) => ({ ...e, description: e.description.slice(0, 400) })),
+    music: data.music
+      ? {
+          style: data.music.style.slice(0, 400),
+          // A name without its artist (or the reverse) is not a recognised song.
+          title: data.music.title && data.music.artist ? data.music.title.slice(0, 200) : null,
+          artist: data.music.title && data.music.artist ? data.music.artist.slice(0, 200) : null,
+        }
+      : null,
   });
   return snapTimeline(trimmed, durationSec, cuts);
 }

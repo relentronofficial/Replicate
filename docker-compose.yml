@@ -125,6 +125,8 @@ services:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       ASR_MODEL: ${ASR_MODEL:-large-v3}
       ASR_LANGUAGE: ${ASR_LANGUAGE:-ta}
+      # Optional: names the reference's song with AudD's audio fingerprint service (12 s clip).
+      AUDD_API_TOKEN: ${AUDD_API_TOKEN:-}
     volumes: ['asrmodels:/home/app/.cache/huggingface']
     ports: ['8001:8001']
     healthcheck:

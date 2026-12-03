@@ -430,6 +430,32 @@
         },
         "duckUnderSpeech": {
           "type": "boolean"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "levelDb": {
+          "type": "number",
+          "minimum": -60,
+          "maximum": 12
+        },
+        "presence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "startSec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "endSec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "match": {
+          "$ref": "#/$defs/MusicMatch"
         }
       },
       "required": [
@@ -447,6 +473,34 @@
         "medium",
         "high"
       ]
+    },
+    "MusicMatch": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "artist": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "offsetSec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "link": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "required": [
+        "title",
+        "artist"
+      ],
+      "additionalProperties": false
     },
     "StructureBeat": {
       "type": "object",

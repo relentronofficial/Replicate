@@ -1,6 +1,6 @@
 ---
 id: reference-decompose
-version: 1
+version: 2
 role: video
 ---
 
@@ -24,6 +24,8 @@ For each event:
 - `trigger`: what in the speech or the story caused it ("says 'customer data'", "hook", "explains the tool", "call to action"). This is how the edit will be transferred to other speech, so be specific.
 - `technique`: the closest value from the allowed list; use "other" only when nothing fits, and then describe it fully.
 - Use null for fields that do not apply. `colors` are #rrggbb values you see.
+
+`music`: the background music under the voice, or null when there is none. `style` describes it so a composer could write a new track in the same style: genre, tempo feel, instruments, mood, how it builds or drops, and where it starts or stops. Fill `title` and `artist` only if you clearly recognise the exact song; otherwise null. Never guess a song.
 
 `summary`: one paragraph on the format (talking head, tutorial, listicle...), the pace, the overall motion-design style, and what makes this edit feel premium.
 

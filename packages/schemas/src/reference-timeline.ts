@@ -108,11 +108,25 @@ export const EditEvent = z
   .meta({ id: 'EditEvent' });
 export type EditEvent = z.infer<typeof EditEvent>;
 
+/** The reference's background music as the video model hears it (a description, not a measurement). */
+export const ReferenceMusic = z
+  .object({
+    /** Genre, instruments, feel and arrangement, for generating a track in the same style. */
+    style: z.string().min(1).max(400),
+    /** The song, only when the model recognises it; unverified. */
+    title: z.string().min(1).max(200).nullable(),
+    artist: z.string().min(1).max(200).nullable(),
+  })
+  .meta({ id: 'ReferenceMusic' });
+export type ReferenceMusic = z.infer<typeof ReferenceMusic>;
+
 export const ReferenceTimeline = z
   .object({
     /** One paragraph: the format, pacing and what makes this edit feel the way it does. */
     summary: z.string().min(1).max(1500),
     events: z.array(EditEvent).max(250),
+    /** Background music, or null when the Reel has none (timelines saved before had no field). */
+    music: ReferenceMusic.nullable().optional(),
   })
   .meta({ id: 'ReferenceTimeline' });
 export type ReferenceTimeline = z.infer<typeof ReferenceTimeline>;

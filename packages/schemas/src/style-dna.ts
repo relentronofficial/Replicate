@@ -90,12 +90,33 @@ export const TransitionUsage = z
   })
   .meta({ id: 'TransitionUsage' });
 
+/** A song recognised in the reference's music (audio fingerprint), for the creator to look up. */
+export const MusicMatch = z
+  .strictObject({
+    title: z.string().min(1).max(200),
+    artist: z.string().min(1).max(200),
+    /** Where in the song the reference's music starts, in seconds, when the service says. */
+    offsetSec: z.number().nonnegative().optional(),
+    /** Song page (streaming links) from the recognition service. */
+    link: z.url().optional(),
+  })
+  .meta({ id: 'MusicMatch' });
+
 export const Music = z
   .strictObject({
     bpm: z.number().positive().max(300),
     energy: Energy,
     mood: z.string().min(1),
     duckUnderSpeech: z.boolean(),
+    /** Measured on the music with the voice separated out (never reused in a render). */
+    key: z.string().min(1).max(20).optional(),
+    /** Music loudness under the voice, dB relative to the speech (e.g. -14). */
+    levelDb: z.number().min(-60).max(12).optional(),
+    /** Share of the Reel with music playing. */
+    presence: z.number().min(0).max(1).optional(),
+    startSec: z.number().nonnegative().optional(),
+    endSec: z.number().nonnegative().optional(),
+    match: MusicMatch.optional(),
   })
   .meta({ id: 'Music' });
 

@@ -137,4 +137,45 @@ describe('reference decomposition (engine 1)', () => {
     expect(timeline.events.map((e) => e.technique)).toEqual(['typewriterTitle', 'glowTitle']);
     expect(timeline.events[0]?.description).toHaveLength(400);
   });
+
+  it('keeps the music description and drops a half-named song', async () => {
+    const reply = (music: unknown) =>
+      new FixtureProvider(() => ({
+        content: JSON.stringify({
+          summary: 's',
+          events: [
+            {
+              at: 0.5,
+              until: 1,
+              layer: 'audio',
+              technique: 'sfx',
+              description: 'pop',
+              text: null,
+              position: null,
+              animation: null,
+              colors: [],
+              font: null,
+              trigger: null,
+              assetPrompt: null,
+              needsUserFootage: false,
+            },
+          ],
+          music,
+        }),
+      }));
+    const run = async (music: unknown) =>
+      decompose(
+        new AiService({
+          provider: reply(music),
+          router: new ModelRouter([{ role: 'video', priority: 1, modelId: 'video/one' }]),
+          prompts: new PromptRegistry(),
+        }),
+        url,
+      );
+    const full = await run({ style: 'm'.repeat(900), title: 'Song', artist: 'Band' });
+    expect(full.music).toEqual({ style: 'm'.repeat(400), title: 'Song', artist: 'Band' });
+    const half = await run({ style: 'lo-fi piano', title: 'Song', artist: null });
+    expect(half.music).toEqual({ style: 'lo-fi piano', title: null, artist: null });
+    expect((await run(null)).music).toBeNull();
+  });
 });

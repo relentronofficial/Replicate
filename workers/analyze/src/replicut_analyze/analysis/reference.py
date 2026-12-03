@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from replicut_analyze.analysis import audio, color, faces, media, motion, shots
+from replicut_analyze.analysis import music as music_analysis
 from replicut_analyze.analysis.lut import look_lut
 from replicut_analyze.schemas import StyleDNA
 
@@ -64,7 +65,17 @@ def analyze_reference(path: Path, on_step: OnStep = _no_step) -> ReferenceAnalys
             transitions.append({"type": "flash", "share": round(flash_cuts / len(cuts), 3)})
 
     on_step("finding_beats_music", 80)
-    rhythm = audio.rhythm(media.audio(path, SAMPLE_RATE), SAMPLE_RATE) if info.has_audio else None
+    samples = media.audio(path, SAMPLE_RATE) if info.has_audio else None
+    # The music with the voice separated out gives the true tempo, key and level; the full mix
+    # is the fallback when no repeating music is found under the voice.
+    measured = music_analysis.measure(samples, SAMPLE_RATE) if samples is not None else None
+    rhythm = (
+        measured.rhythm
+        if measured
+        else audio.rhythm(samples, SAMPLE_RATE)
+        if samples is not None
+        else None
+    )
     music: dict[str, object] | str = "unknown"
     if rhythm:
         # Mood is a judgement made by the vision/text model later; "unknown" until then.
@@ -74,6 +85,18 @@ def analyze_reference(path: Path, on_step: OnStep = _no_step) -> ReferenceAnalys
             "mood": "unknown",
             "duckUnderSpeech": True,
         }
+    if measured and isinstance(music, dict) and samples is not None:
+        extra = {
+            "key": measured.key,
+            "levelDb": measured.level_db,
+            "presence": measured.presence,
+            "startSec": measured.start_sec,
+            "endSec": measured.end_sec,
+        }
+        music.update({k: v for k, v in extra.items() if v is not None})
+        match = music_analysis.identify(samples, SAMPLE_RATE, measured.start_sec or 0.0)
+        if match:
+            music["match"] = match
 
     editing = {
         "pace": shots.pace(stats["avgShotSec"]),

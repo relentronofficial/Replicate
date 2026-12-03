@@ -37,6 +37,7 @@ browser ──HTTPS──> Caddy (password) ──> web (Next.js) ──/api─�
    | `GCP_SA_EMAIL` | printed by the script |
    | `APP_PASSWORD` | a password you choose for the demo site |
    | `OPENROUTER_API_KEY` | already there |
+   | `AUDD_API_TOKEN` | optional: an [AudD](https://audd.io) token, to name the song playing in a reference Reel (audio fingerprint of a 12 s clip). |
    | `FAL_KEY` | optional: a [fal.ai](https://fal.ai) API key, for animated B-roll and backgrounds (image-to-video, about USD 0.47 per 5 s clip, at most 3 clips per Reel). Without it, OpenRouter's video models (Veo 3.1 Lite, Seedance, Wan) animate them with the OpenRouter key. |
 
 ## Deploy

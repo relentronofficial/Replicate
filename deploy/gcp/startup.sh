@@ -39,6 +39,7 @@ secret() { gcloud secrets versions access latest --secret="$1"; }
 OPENROUTER_API_KEY=$(secret replicut-openrouter-api-key)
 APP_PASSWORD=$(secret replicut-app-password)
 FAL_KEY=$(secret replicut-fal-key 2>/dev/null || true)
+AUDD_API_TOKEN=$(secret replicut-audd-token 2>/dev/null || true)
 HASH=$(docker run --rm caddy:2.10 caddy hash-password --plaintext "$APP_PASSWORD")
 
 # .env: compose interpolates `$` inside values, so bcrypt hashes are written with `$$`.
@@ -52,6 +53,7 @@ APP_USER=replicut
 APP_PASSWORD_HASH=${HASH//\$/\$\$}
 OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
 FAL_KEY=${FAL_KEY}
+AUDD_API_TOKEN=${AUDD_API_TOKEN}
 ASR_PROVIDER=openrouter
 ASR_MODEL=${ASR_MODEL}
 ENV

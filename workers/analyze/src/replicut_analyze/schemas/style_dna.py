@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel
+from pydantic import AnyUrl, BaseModel, ConfigDict, Field, RootModel
 
 type ConfidenceAdditionalProperty = Annotated[float, Field(ge=0.0, le=1.0)]
 
@@ -79,6 +79,16 @@ class Energy(RootModel[Literal["low", "medium", "high"]]):
     root: Literal["low", "medium", "high"]
 
 
+class MusicMatch(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    title: Annotated[str, Field(max_length=200, min_length=1)]
+    artist: Annotated[str, Field(max_length=200, min_length=1)]
+    offsetSec: Annotated[float | None, Field(ge=0.0)] = None
+    link: AnyUrl | None = None
+
+
 class StoryBeat(RootModel[Literal["hook", "problem", "explanation", "example", "solution", "cta"]]):
     root: Literal["hook", "problem", "explanation", "example", "solution", "cta"]
 
@@ -150,6 +160,12 @@ class Music(BaseModel):
     energy: Energy
     mood: Annotated[str, Field(min_length=1)]
     duckUnderSpeech: bool
+    key: Annotated[str | None, Field(max_length=20, min_length=1)] = None
+    levelDb: Annotated[float | None, Field(ge=-60.0, le=12.0)] = None
+    presence: Annotated[float | None, Field(ge=0.0, le=1.0)] = None
+    startSec: Annotated[float | None, Field(ge=0.0)] = None
+    endSec: Annotated[float | None, Field(ge=0.0)] = None
+    match: MusicMatch | None = None
 
 
 class StructureBeat(BaseModel):

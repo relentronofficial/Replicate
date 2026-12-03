@@ -93,6 +93,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
           FAL_KEY: ${{ secrets.FAL_KEY }}
+          AUDD_API_TOKEN: ${{ secrets.AUDD_API_TOKEN }}
         run: |
           put() {
             gcloud secrets describe "$1" >/dev/null 2>&1 ||
@@ -108,8 +109,10 @@ jobs:
           if [ -n "$FAL_KEY" ]; then
             put replicut-fal-key "$FAL_KEY"
           else
-            echo "::notice::FAL_KEY is not set: B-roll and backgrounds stay still images."
+            echo "::notice::FAL_KEY is not set: OpenRouter's video models animate B-roll."
           fi
+          # Optional: recognising the reference's song (audio fingerprint).
+          if [ -n "$AUDD_API_TOKEN" ]; then put replicut-audd-token "$AUDD_API_TOKEN"; fi
 
       - name: Network (static IP and firewall)
         id: net
