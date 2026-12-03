@@ -3,6 +3,7 @@ import {
   Captions,
   ContentDNA,
   EffectUsage,
+  EditEvent,
   ReferenceTimeline,
   StyleDNA,
   TransitionUsage,
@@ -146,6 +147,15 @@ const round = (n: number) => Math.round(n * 1000) / 1000;
  * and lists every edit event, layer by layer. Code checks the times and snaps them to measured
  * scene cuts.
  */
+/**
+ * What the video model may return: the timeline with no length limit on its prose (models write
+ * long summaries); it is trimmed to the stored limits before use.
+ */
+const TimelineReply = ReferenceTimeline.extend({
+  summary: z.string().min(1),
+  events: z.array(EditEvent.extend({ description: z.string().min(1) })).max(250),
+});
+
 export async function decomposeReference(
   ai: AiService,
   videoDataUrl: string,
@@ -154,7 +164,7 @@ export async function decomposeReference(
 ): Promise<ReferenceTimeline> {
   const { data } = await ai.run({
     promptId: 'reference-decompose',
-    schema: ReferenceTimeline,
+    schema: TimelineReply,
     vars: {
       durationSec: durationSec.toFixed(2),
       cuts: cuts.length ? cuts.map((c) => c.toFixed(2)).join(', ') : '(none detected)',
@@ -163,5 +173,9 @@ export async function decomposeReference(
     validate: (t) => validateTimeline(t, durationSec),
     temperature: 0.1,
   });
-  return snapTimeline(data, durationSec, cuts);
+  const trimmed = ReferenceTimeline.parse({
+    summary: data.summary.slice(0, 1500),
+    events: data.events.map((e) => ({ ...e, description: e.description.slice(0, 400) })),
+  });
+  return snapTimeline(trimmed, durationSec, cuts);
 }

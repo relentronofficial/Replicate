@@ -103,4 +103,38 @@ describe('reference decomposition (engine 1)', () => {
     expect(JSON.stringify(request?.messages)).toMatch(/video length 4\.0\d s/);
     expect(text).toContain('Watch the whole Reel');
   });
+
+  it('keeps a long-winded, unsorted reply: trims the prose and sorts the events', async () => {
+    const event = (at: number, technique: string) => ({
+      at,
+      until: at + 1,
+      layer: 'text',
+      technique,
+      description: 'd'.repeat(900),
+      text: null,
+      position: null,
+      animation: null,
+      colors: [],
+      font: null,
+      trigger: null,
+      assetPrompt: null,
+      needsUserFootage: false,
+    });
+    const provider = new FixtureProvider(() => ({
+      content: JSON.stringify({
+        summary: 's'.repeat(3000),
+        events: [event(3, 'glowTitle'), event(0.5, 'typewriterTitle')],
+      }),
+    }));
+    const ai = new AiService({
+      provider,
+      router: new ModelRouter([{ role: 'video', priority: 1, modelId: 'video/one' }]),
+      prompts: new PromptRegistry(),
+    });
+    const timeline = await decompose(ai, url);
+    expect(provider.requests).toHaveLength(1); // no retry
+    expect(timeline.summary).toHaveLength(1500);
+    expect(timeline.events.map((e) => e.technique)).toEqual(['typewriterTitle', 'glowTitle']);
+    expect(timeline.events[0]?.description).toHaveLength(400);
+  });
 });

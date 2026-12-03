@@ -127,8 +127,8 @@ export function techniqueCounts(t: ReferenceTimeline): { technique: Technique; c
 }
 
 /**
- * Checks a model's timeline against the reference: times inside the video, until after at, and
- * events sorted. Returns problems as messages for the model's retry.
+ * Checks a model's timeline against the reference: times inside the video and until after at.
+ * Order is not checked (snapTimeline sorts). Returns problems as messages for the model's retry.
  */
 export function validateTimeline(t: ReferenceTimeline, durationSec: number): string[] {
   const errors: string[] = [];
@@ -136,8 +136,6 @@ export function validateTimeline(t: ReferenceTimeline, durationSec: number): str
     if (e.until <= e.at) errors.push(`events[${i}]: until must be after at`);
     if (e.at > durationSec + 0.5)
       errors.push(`events[${i}]: at ${e.at} is after the end (${durationSec.toFixed(1)} s)`);
-    const prev = t.events[i - 1];
-    if (prev && e.at < prev.at - 0.01) errors.push(`events[${i}]: events must be sorted by at`);
   });
   if (t.events.length === 0) errors.push('no events: list every edit you see');
   return errors;

@@ -40,7 +40,7 @@ describe('reference timeline', () => {
     ]);
   });
 
-  it('reports bad times, unsorted events and an empty list', () => {
+  it('reports bad times and an empty list, not order (snapping sorts)', () => {
     const t = {
       summary: 's',
       events: [ev({ at: 5, until: 4 }), ev({ at: 2, until: 3 }), ev({ at: 50, until: 51 })],
@@ -48,7 +48,6 @@ describe('reference timeline', () => {
     const errors = validateTimeline(t, 30);
     expect(errors).toEqual([
       'events[0]: until must be after at',
-      'events[1]: events must be sorted by at',
       'events[2]: at 50 is after the end (30.0 s)',
     ]);
     expect(validateTimeline({ summary: 's', events: [] }, 30)).toEqual([
