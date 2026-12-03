@@ -53,6 +53,9 @@ services:
     image: ${REGISTRY}/web:${TAG}
     environment:
       STORAGE_PUBLIC_URL: ${PUBLIC_URL}/storage
+      # Reported by /healthz so the deploy waits for the new build, not the old containers
+      # Docker restarts on boot.
+      APP_VERSION: ${TAG}
 
   analyze:
     <<: *no-ports

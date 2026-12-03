@@ -140,16 +140,19 @@ jobs:
       - name: Wait for the site
         env:
           SITE: ${{ steps.net.outputs.site }}
+          TAG: ${{ steps.s.outputs.tag }}
         run: |
           # First boot installs Docker and pulls ~5 GB of images; HTTPS needs a certificate.
+          # After a reset Docker restarts the old containers at once, so wait for this build.
+          serving() { curl -sf --max-time 10 "https://${SITE}/healthz" | grep -q "\"version\":\"${TAG}\""; }
           for i in $(seq 1 60); do
-            if curl -sf --max-time 10 "https://${SITE}/healthz" >/dev/null; then
-              echo "up after ~$((i * 20)) s"
+            if serving; then
+              echo "build ${TAG} up after ~$((i * 20)) s"
               break
             fi
             sleep 20
           done
-          curl -sf --max-time 10 "https://${SITE}/healthz" || {
+          serving || {
             echo "::error::Not up yet. VM log: gcloud compute ssh $VM --zone=$ZONE -- sudo tail -100 /var/log/replicut-startup.log"
             gcloud compute instances get-serial-port-output "$VM" --zone="$ZONE" | grep -E 'startup-script|replicut' | tail -40 || true
             exit 1
