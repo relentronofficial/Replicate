@@ -1,4 +1,4 @@
-import type { GenerationDto, Technique } from '@replicut/schemas';
+import type { CoverageStatus, GenerationDto, Technique } from '@replicut/schemas';
 
 type Breakdown = NonNullable<GenerationDto['referenceBreakdown']>;
 
@@ -50,6 +50,12 @@ const NAMES: Record<Technique, string> = {
 
 export const techniqueName = (t: Technique) => NAMES[t];
 
+const STATUS: Record<CoverageStatus, string> = {
+  recreated: 'recreated',
+  needsFootage: 'needs your footage',
+  notYet: 'not recreated yet',
+};
+
 const time = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
 /** What the video model found in the reference: summary, technique counts and the full timeline. */
@@ -58,13 +64,34 @@ export function ReferenceBreakdown({ breakdown }: { breakdown: Breakdown }) {
     <section aria-labelledby="breakdown-title" className="breakdown">
       <h2 id="breakdown-title">What Replicut found in your reference</h2>
       <p>{breakdown.summary}</p>
-      <ul className="chips" aria-label="Techniques">
-        {breakdown.techniques.map((t) => (
-          <li key={t.technique}>
-            {techniqueName(t.technique)} × {t.count}
-          </li>
-        ))}
-      </ul>
+      {breakdown.coverage ? (
+        <>
+          <p>
+            <strong>
+              Your Reel recreates{' '}
+              {breakdown.coverage.filter((c) => c.status === 'recreated').length} of{' '}
+              {breakdown.coverage.length} techniques.
+            </strong>
+          </p>
+          <ul className="chips" aria-label="Techniques">
+            {breakdown.coverage.map((c) => (
+              <li key={c.technique} className={`chip-${c.status}`}>
+                {c.status === 'recreated' ? '✓ ' : ''}
+                {techniqueName(c.technique)} × {c.inReference}
+                {c.status === 'recreated' ? null : <> ({STATUS[c.status]})</>}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <ul className="chips" aria-label="Techniques">
+          {breakdown.techniques.map((t) => (
+            <li key={t.technique}>
+              {techniqueName(t.technique)} × {t.count}
+            </li>
+          ))}
+        </ul>
+      )}
       <details>
         <summary>Full edit timeline ({breakdown.events.length} events)</summary>
         <ol className="timeline">

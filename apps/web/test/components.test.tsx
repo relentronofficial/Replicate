@@ -207,6 +207,7 @@ describe('Processing screen', () => {
                 text: 'CUSTOMER DATA',
               },
             ],
+            coverage: null,
           },
         }),
       ),
@@ -216,6 +217,31 @@ describe('Processing screen', () => {
     expect(screen.getByText('Typewriter title × 3')).toBeTruthy();
     expect(screen.getByText('Background replaced × 2')).toBeTruthy();
     expect(screen.getByText(/CUSTOMER DATA/)).toBeTruthy();
+  });
+
+  it('says which of the reference techniques the Reel recreates', async () => {
+    const api = fakeApi({
+      getGeneration: vi.fn(async () =>
+        generation({
+          status: 'completed',
+          referenceBreakdown: {
+            summary: 'Talking head with motion graphics.',
+            techniques: [],
+            events: [],
+            coverage: [
+              { technique: 'typewriterTitle', inReference: 3, status: 'recreated' },
+              { technique: 'screenRecording', inReference: 2, status: 'needsFootage' },
+              { technique: 'glitch', inReference: 1, status: 'notYet' },
+            ],
+          },
+        }),
+      ),
+    });
+    render(<Processing generationId={GID} api={api} openStream={() => new FakeStream()} />);
+    expect(await screen.findByText('Your Reel recreates 1 of 3 techniques.')).toBeTruthy();
+    expect(screen.getByText('✓ Typewriter title × 3')).toBeTruthy();
+    expect(screen.getByText('Screen recording × 2 (needs your footage)')).toBeTruthy();
+    expect(screen.getByText('Glitch × 1 (not recreated yet)')).toBeTruthy();
   });
 });
 

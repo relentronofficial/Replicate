@@ -15,6 +15,8 @@ import {
   CreateProjectRequest,
   ReferenceTimeline,
   techniqueCounts,
+  techniqueCoverage,
+  EditPlan,
   STAGE_PROGRESS,
   labelFor,
   type DownloadResponse,
@@ -104,7 +106,10 @@ export function registerGenerationRoutes(app: FastifyInstance, deps: GenerationD
   }
 
   /** The reference's decomposed timeline, trimmed for the page. */
-  async function breakdown(projectId: string): Promise<GenerationDto['referenceBreakdown']> {
+  async function breakdown(
+    projectId: string,
+    editPlan: unknown,
+  ): Promise<GenerationDto['referenceBreakdown']> {
     const [found] = await db
       .select({ timeline: styleDnas.timeline })
       .from(projects)
@@ -114,8 +119,10 @@ export function registerGenerationRoutes(app: FastifyInstance, deps: GenerationD
     const parsed = ReferenceTimeline.safeParse(found?.timeline);
     if (!parsed.success) return null;
     const t = parsed.data;
+    const plan = EditPlan.safeParse(editPlan);
     return {
       summary: t.summary,
+      coverage: plan.success ? techniqueCoverage(t, plan.data) : null,
       techniques: techniqueCounts(t),
       events: t.events.map(({ at, until, technique, description, text }) => ({
         at,
@@ -145,7 +152,7 @@ export function registerGenerationRoutes(app: FastifyInstance, deps: GenerationD
       createdAt: row.createdAt.toISOString(),
       startedAt: row.startedAt?.toISOString() ?? null,
       completedAt: row.completedAt?.toISOString() ?? null,
-      referenceBreakdown: await breakdown(row.projectId),
+      referenceBreakdown: await breakdown(row.projectId, row.editPlan),
     };
   }
 

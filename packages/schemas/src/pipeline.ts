@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AiCallLog } from './jobs.js';
+import { TechniqueCoverage } from './coverage.js';
 import { Technique } from './reference-timeline.js';
 
 /**
@@ -222,6 +223,8 @@ export const GenerationDto = z.object({
           text: z.string().nullable(),
         }),
       ),
+      /** Which of the reference's techniques this Reel recreates; null before its plan exists. */
+      coverage: z.array(TechniqueCoverage).nullable(),
     })
     .nullable(),
 });

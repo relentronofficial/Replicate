@@ -185,6 +185,16 @@ footer {
   padding: 0.15rem 0.65rem;
   font-size: 0.85rem;
 }
+.chips li.chip-recreated {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.chips li.chip-needsFootage,
+.chips li.chip-notYet {
+  color: var(--muted);
+  border-style: dashed;
+}
 .timeline {
   font-size: 0.85rem;
   padding-left: 1.2rem;
